@@ -1,5 +1,6 @@
 """Trusted POSIX development runtimes. Gateway owns all kernel operations."""
 import asyncio
+import json
 import os
 import secrets
 import shutil
@@ -58,6 +59,8 @@ class LocalRuntimeProvider:
         self.stop_timeout = stop_timeout
         self._runtimes: dict[str, _Runtime] = {}
         self.measurements: list[dict] = []
+        # `<APPLICATION_ROOT>/kernel-envs`; unset rejects every JUPYTER_PATH override.
+        self.kernel_environments: Path | None = None
 
     async def provision(self, spec: RuntimeSpec):
         if spec.provider != "local":
@@ -67,8 +70,10 @@ class LocalRuntimeProvider:
         if spec.working_directory is not None and not spec.working_directory.is_dir():
             raise RuntimeErrorBase("Working directory must already exist")
         # Runtime environment is a small explicit allowlist, not host inheritance.
-        if set(spec.environment) - {"LANG", "LC_ALL"}:
+        if set(spec.environment) - {"LANG", "LC_ALL", "JUPYTER_PATH"}:
             raise RuntimeErrorBase("Local runtime environment accepts only locale overrides")
+        if "JUPYTER_PATH" in spec.environment:
+            self._check_kernel_environment(spec.environment["JUPYTER_PATH"])
         spec = replace(spec, environment=dict(spec.environment), working_directory=(
             spec.working_directory.resolve() if spec.working_directory else None))
         directory = Path(tempfile.mkdtemp(prefix="europa-runtime-", dir=self.root))
@@ -84,6 +89,27 @@ class LocalRuntimeProvider:
         except BaseException:
             await self._finish_cleanup(self.destroy(runtime_id))
             raise
+
+    def _check_kernel_environment(self, value):
+        """Accept only a Europa project environment's `share/jupyter` directory."""
+        root = self.kernel_environments
+        if root is None or not isinstance(value, str) or os.pathsep in value or not os.path.isabs(value):
+            raise RuntimeErrorBase("JUPYTER_PATH must name a Europa kernel environment")
+        path = Path(value)
+        env = path.parent.parent
+        if (os.path.normpath(value) != value or path.parts[-2:] != ("share", "jupyter")
+                or env.parent != root or not os.path.realpath(value).startswith(os.path.realpath(root) + os.sep)):
+            raise RuntimeErrorBase("JUPYTER_PATH must be inside the kernel-envs directory")
+        spec_file = path / "kernels/python3/kernel.json"
+        for component in (root, env, env / "share", path, path / "kernels", spec_file.parent, spec_file):
+            if component.is_symlink() or not component.exists():
+                raise RuntimeErrorBase("JUPYTER_PATH must not contain symlinked or missing components")
+        try:
+            argv = json.loads(spec_file.read_text())["argv"]
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise RuntimeErrorBase("Kernel environment kernelspec is unreadable") from exc
+        if not isinstance(argv, list) or not argv or argv[0] != str(env / "bin/python"):
+            raise RuntimeErrorBase("Kernel environment kernelspec must use that environment's bin/python")
 
     def _record(self, runtime_id):
         try:

@@ -19,4 +19,10 @@ c.KernelGatewayApp.env_process_whitelist = ["HOME", "TMPDIR", "LANG", "LC_ALL"]
 c.JupyterWebsocketPersonality.list_kernels = True
 c.JupyterWebsocketPersonality.env_whitelist = []
 c.KernelSpecManager.allowed_kernelspecs = {"python3"}
-c.KernelSpecManager.kernel_dirs = [str(Path(sys.prefix) / "share/jupyter/kernels")]
+# A Europa project environment is selected by the local provider's validated
+# JUPYTER_PATH (single absolute entry). Unset: the Gateway interpreter's own kernelspec.
+jupyter_path = os.environ.get("JUPYTER_PATH", "").split(os.pathsep)[0]
+if jupyter_path and os.path.isabs(jupyter_path):
+    c.KernelSpecManager.kernel_dirs = [str(Path(jupyter_path) / "kernels")]
+else:
+    c.KernelSpecManager.kernel_dirs = [str(Path(sys.prefix) / "share/jupyter/kernels")]

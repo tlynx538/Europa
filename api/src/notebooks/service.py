@@ -4,6 +4,7 @@ import asyncio
 from kernel.gateway_client import GatewayError
 from notebooks.outputs import notebook_result
 from notebooks.store import NotebookError
+from runtime.environments import KernelEnvironmentError
 from runtime.supervisor import RuntimeSupervisor
 
 
@@ -115,8 +116,10 @@ class NotebookService:
                 # Persist only sanitized error type; never fabricate success or saved output.
                 current = await asyncio.to_thread(self.store.execution, notebook, receipt['execution_id'])
                 if current['state'] not in {'completed','applied','conflict'}:
+                    # Environment preparation fails before any kernel request: keep its message.
+                    error = str(exc) if isinstance(exc, KernelEnvironmentError) else None
                     await RuntimeSupervisor._settle(asyncio.to_thread(self.store.uncertain, notebook,
-                        receipt['execution_id'], failure=type(exc).__name__))
+                        receipt['execution_id'], failure=type(exc).__name__, error=error))
             if isinstance(exc, asyncio.CancelledError): raise
 
     async def close(self, grace=30):

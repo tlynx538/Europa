@@ -155,6 +155,8 @@ async def get_execution(notebook: str, execution: str, request: Request):
     # Runtime bindings, display mappings and protocol sessions are private.
     result = {key: receipt[key] for key in ('notebook_id', 'cell_id', 'execution_id', 'state', 'created_at')}
     result['source_hash'] = receipt['source_hash']
+    if receipt.get('error'):
+        result['error'] = receipt['error']  # Sanitized preparation failure; nothing was executed.
     if 'result' in receipt:
         result['result'] = {key: receipt['result'][key] for key in ('status', 'outputs', 'execution_count')}
     return result
@@ -172,7 +174,9 @@ async def session(notebook: str, request: Request):
     supervisor = request.app.state.supervisor
     identity = supervisor.notebooks.get(notebook)
     if identity is None:
-        return {'state': 'disconnected', 'ready': False, 'kernels': 0}
+        from notebooks.environment import session_detail
+        # Environment preparation runs before any runtime exists; failure is a clear end state.
+        return {'state': 'disconnected', 'ready': False, 'kernels': 0, **(session_detail(supervisor, notebook) or {})}
     status = await supervisor.inspect(identity)
     client = supervisor._clients.get(identity)
     return {'state': 'connected' if status.ready else 'unavailable', 'ready': status.ready,
