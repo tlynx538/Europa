@@ -37,12 +37,13 @@ ROLES = {
     # (no approval; one needs_input message per run). Stage 2 re-enables delegate_task, now an
     # approval-gated proposal; the Coordinator never edits cells or runs code itself.
     'notebook_coordinator': Role(
-        'notebook_coordinator', 'coordinator', frozenset({'read:notebook', 'read:roadmap', 'propose:roadmap', 'ask:owner', 'delegate'}),
-        ('read_notebook', 'read_roadmap', 'read_execution', 'propose_roadmap', 'ask_owner', 'delegate_task'),
+        'notebook_coordinator', 'coordinator', frozenset({'read:notebook', 'read:roadmap', 'propose:roadmap', 'ask:owner', 'delegate', 'install:packages'}),
+        ('read_notebook', 'read_roadmap', 'read_execution', 'propose_roadmap', 'ask_owner', 'delegate_task', 'install_packages'),
         'notebook'),
     'coding_agent': Role(
-        'coding_agent', 'coding_agent', frozenset({'read:notebook', 'edit:notebook', 'execute:notebook'}),
-        ('read_notebook', 'read_execution', 'insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell'),
+        'coding_agent', 'coding_agent', frozenset({'read:notebook', 'edit:notebook', 'execute:notebook', 'install:packages'}),
+        ('read_notebook', 'read_execution', 'insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell',
+         'install_packages'),
         'notebook', Budget(model_calls=10, tool_calls=16)),
 }
 

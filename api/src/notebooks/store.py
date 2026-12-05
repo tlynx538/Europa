@@ -316,9 +316,10 @@ class NotebookStore:
             self._write(self._receipt_name(notebook, execution), receipt)
             return receipt
 
-    def uncertain(self, notebook, execution, failure=None):
+    def uncertain(self, notebook, execution, failure=None, error=None):
         with self.locked():
-            receipt = self.update_execution(notebook, execution, state='uncertain', failure=failure)
+            receipt = self.update_execution(notebook, execution, state='uncertain', failure=failure,
+                                            **({'error': error} if error else {}))
             try:
                 document = self._open(notebook)
                 cell = self.cell(document, receipt['cell_id'])

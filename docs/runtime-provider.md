@@ -51,9 +51,14 @@ stop/destroy calls, including unknown IDs, are no-ops; starting a destroyed ID f
 
 An existing caller-owned working directory is never deleted. Default runtimes have
 separate temporary working/home/config/runtime directories. Environment overrides
-currently allow only LANG/LC_ALL; interpreter and package environment come from the
-active Python virtual environment. Kernel Gateway configuration restricts kernels
-to that environment's standard python3 kernelspec.
+allow only LANG/LC_ALL and, since Phase 4D-B, a `JUPYTER_PATH` naming a verified
+project kernel environment (`<APPLICATION_ROOT>/kernel-envs/<id>/share/jupyter`, no
+symlinked component, kernelspec `argv[0]` = that environment's `bin/python`). The
+application's supervisor resolves that environment for every new local runtime, so
+kernels no longer run on Europa's `.venv`; the Gateway process itself still does.
+Kernel Gateway configuration takes `kernel_dirs` from an absolute `JUPYTER_PATH`
+(otherwise the Gateway interpreter's own kernelspec) and allows only `python3`.
+Direct provider use without an override is unchanged.
 
 ## Ownership and architecture
 

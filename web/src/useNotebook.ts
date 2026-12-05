@@ -22,7 +22,7 @@ export function useNotebook() {
   const [autosave, setAutosave] = useState(true)
   const [receipts, setReceipts] = useState<Receipt[]>([])
   const [connection, setConnection] = useState('disconnected')
-  const [session, setSession] = useState({ state: 'disconnected', kernels: 0 })
+  const [session, setSession] = useState<{ state: string; kernels: number; detail?: string }>({ state: 'disconnected', kernels: 0 })
   const current = useRef(doc), local = useRef(drafts), locked = useRef(false), epoch = useRef(0)
   const receiptVersion = useRef(0)
   const opening = useRef<{ id: string; promise: Promise<Notebook | null> } | null>(null)
@@ -139,7 +139,7 @@ export function useNotebook() {
         } while (offset !== null && !stopped)
         const [saved, live] = await Promise.all([
           request<Notebook>(`/notebooks/${id}`, { signal: controller.signal }),
-          request<{ state: string; kernels: number }>(`/notebooks/${id}/session`, { signal: controller.signal }),
+          request<{ state: string; kernels: number; detail?: string }>(`/notebooks/${id}/session`, { signal: controller.signal }),
         ])
         if (!stopped) { if (version === receiptVersion.current) setReceipts(history); setSession(live); setConnection('connected'); acceptRefreshRef.current(saved) }
       } catch { if (!stopped) { setConnection('reconnecting — execution is not cancelled'); setSession({ state: 'unknown (connection lost)', kernels: 0 }) } }

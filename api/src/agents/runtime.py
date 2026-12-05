@@ -23,7 +23,7 @@ from agents.policy import APPROVAL_TTL_SECONDS, MAX_CONCURRENT_RUNS, MAX_DELEGAT
 from agents.providers import ProviderError
 from agents.schema import TERMINAL_RUN_STATES
 from agents.store import AgentStore, LostOwnership
-from agents.tools import REGISTRY, ToolContext, ToolError, _notebook_roadmap, _project_for, clip, digest, output_text, receipt_view
+from agents.tools import REGISTRY, ToolContext, ToolError, ToolUncertain, _notebook_roadmap, _project_for, clip, digest, output_text, receipt_view
 
 log = logging.getLogger(__name__)
 CELL_TOOLS = ('insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell')
@@ -44,6 +44,7 @@ class Services:
     mutation: Any
     notebook_service: Callable[[], Any]
     runtime: Any = None
+    packages: Callable[[], Any] = lambda: None  # Phase 4D-B package installer, when local
 
 
 def _model_content(result):
@@ -380,20 +381,67 @@ class AgentRuntime:
             return
         await self._settle(run, 'failed', reason=f'run failed: {message}')
 
-    def _repair_violation(self, run_id, name, args):
+    IMPORT_ERRORS = ('ModuleNotFoundError', 'ImportError')
+
+    def _import_failure(self, notebook_id, call):
+        """True when the execute call's applied error receipt is ModuleNotFoundError/ImportError."""
+        execution = ((call['result'] or {}).get('links') or {}).get('execution_receipt_id')
+        if not execution or not notebook_id:
+            return False
+        try:
+            receipt = self.services.notebooks.execution(notebook_id, execution)
+        except Exception:
+            return False
+        outputs = (receipt.get('result') or {}).get('outputs') or []
+        return receipt['state'] == 'applied' and any(
+            o.get('output_type') == 'error' and o.get('ename') in self.IMPORT_ERRORS for o in outputs)
+
+    def _cell_hash(self, notebook_id, cell_id):
+        from notebooks.store import source_hash
+        document = self.services.notebooks.open(notebook_id)
+        return source_hash(self.services.notebooks.cell(document, cell_id))
+
+    def _repair_violation(self, run_id, name, args, notebook_id=None):
         """Repair rule: after a run of a cell whose receipt is applied with an error, the next
         supervised actions must be replace_cell_source on that cell then execute_cell on it,
-        or an insert_markdown_cell note. Returns the rejection reason, or None."""
+        or an insert_markdown_cell note. Phase 4D-B extension (owner conditions): after a
+        ModuleNotFoundError/ImportError receipt, one install_packages proposal per failed
+        execution is also allowed; after it succeeds, only execute_cell of the same cell with
+        an unchanged source hash; after a denied/failed/uncertain install the normal rule
+        applies and no further install is allowed for that execution. Returns the rejection
+        reason, or None."""
         calls = self.store.tool_calls(run_id)
-        failed, index = None, -1
+        failed, index, failed_call = None, -1, None
         for i, c in enumerate(calls):
             if c['name'] == 'execute_cell' and c['state'] == 'succeeded':
                 data = (c['result'] or {}).get('data') or {}
                 failed = data.get('cell_id') if data.get('state') == 'applied' and data.get('status') == 'error' else None
-                index = i
-        if failed is None: return None
+                index, failed_call = i, c
+        if failed is None:
+            if name == 'install_packages':
+                return ('install_packages is allowed only after a cell this task ran failed with '
+                        'ModuleNotFoundError or ImportError.')
+            return None
+        after = calls[index + 1:]
+        installs = [c for c in after if c['name'] == 'install_packages' and c['state'] != 'rejected']
+        if installs and installs[-1]['state'] == 'succeeded':
+            if name == 'execute_cell' and args.cell_id == failed:
+                try:
+                    unchanged = self._cell_hash(notebook_id, failed) == failed_call['binding']['source_hash']
+                except Exception:
+                    unchanged = False
+                if unchanged: return None
+            return (f'The package install succeeded. The next action must be execute_cell on cell {failed} '
+                    'with its source unchanged.')
+        if name == 'install_packages':
+            if installs:
+                return 'At most one install_packages proposal is allowed per failed execution.'
+            if not self._import_failure(notebook_id, failed_call):
+                return ('install_packages is allowed only after a cell this task ran failed with '
+                        'ModuleNotFoundError or ImportError.')
+            return None
         expected = 'repair'
-        for c in calls[index + 1:]:
+        for c in after:
             if c['state'] != 'succeeded': continue
             if c['name'] == 'insert_markdown_cell': return None
             if c['name'] == 'replace_cell_source' and c['binding']['cell_id'] == failed: expected = 'run'
@@ -403,6 +451,12 @@ class AgentRuntime:
         step = 'replace_cell_source on that cell' if expected == 'repair' else 'execute_cell on the repaired cell'
         return (f'Cell {failed} failed when run. The next action must be {step}, or an insert_markdown_cell note '
                 'explaining the failure.')
+
+    @staticmethod
+    def _same_install(calls, binding):
+        key = (binding['env_id'], sorted(binding['specs']))
+        return any(c['name'] == 'install_packages' and c['state'] != 'rejected' and c['binding']
+                   and (c['binding']['env_id'], sorted(c['binding']['specs'])) == key for c in calls)
 
     def _coding_record(self, run):
         """Harness-written execution facts for the report, taken only from receipts. Never model text."""
@@ -588,7 +642,7 @@ class AgentRuntime:
                                    version=tool.version, arguments=arguments)
                 return 'done'
             if run['role'] == 'coding_agent':
-                reason = await asyncio.to_thread(self._repair_violation, run['id'], tool.name, args)
+                reason = await asyncio.to_thread(self._repair_violation, run['id'], tool.name, args, run.get('notebook_id'))
                 if reason:
                     await self._record(run, lease, step_idx, call, tool.name, 'rejected', {'status': 'policy', 'summary': reason},
                                        version=tool.version, arguments=arguments)
@@ -599,6 +653,15 @@ class AgentRuntime:
                 await self._record(run, lease, step_idx, call, tool.name, 'rejected', {'status': exc.kind, 'summary': str(exc)},
                                    version=tool.version, arguments=arguments)
                 return 'done'
+            if tool.name == 'install_packages':
+                if self._same_install(await asyncio.to_thread(self.store.tool_calls, run['id']), binding):
+                    await self._record(run, lease, step_idx, call, tool.name, 'rejected',
+                                       {'status': 'policy', 'summary': 'This install (same environment and packages) was already '
+                                        'proposed in this run; it is not proposed again.'},
+                                       version=tool.version, arguments=arguments)
+                    return 'done'
+                if run['role'] == 'coding_agent':
+                    usage['repairs'] += 1  # An install proposal counts against the repair budget.
             preview = tool.preview(ctx, args, binding)
             value = digest(tool, arguments, binding, run['id'])
             await asyncio.to_thread(self.store.add_tool_call, run['id'], lease, step_idx=step_idx, provider_call_id=call['id'],
@@ -626,6 +689,8 @@ class AgentRuntime:
         try:
             result = await asyncio.wait_for(tool.execute(ctx, args, call['binding']), timeout=tool.timeout)
             state = 'succeeded'
+        except ToolUncertain as exc:
+            result, state = {'status': 'uncertain', 'summary': str(exc)}, 'uncertain'
         except ToolError as exc:
             result, state = {'status': exc.kind, 'summary': str(exc)}, 'failed'
         except asyncio.TimeoutError:

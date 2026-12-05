@@ -53,7 +53,7 @@ const toolLabels: Record<string, string> = {
   read_notebook: 'Read the notebook', read_roadmap: 'Read the roadmap', read_execution: 'Read an execution receipt',
   propose_roadmap: 'Propose roadmap', ask_owner: 'Ask the owner', delegate_task: 'Assign to the Coding Agent',
   insert_code_cell: 'Insert code cell', insert_markdown_cell: 'Insert Markdown cell', replace_cell_source: 'Replace cell source',
-  execute_cell: 'Run cell',
+  execute_cell: 'Run cell', install_packages: 'Install packages',
 }
 /** Cell-changing approvals: they bind a notebook revision and must not race the owner's unsaved edits. */
 export const cellTools = ['insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell']
@@ -111,12 +111,16 @@ export function ApprovalCard({ approval, onDecided, guard }: { approval: Approva
   const reasonId = `approval-reason-${approval.id}`
   const before = textOf(approval.preview.before), source = textOf(approval.preview.source), explanation = textOf(approval.preview.explanation)
   const warning = textOf(approval.preview.warning), instructions = textOf(approval.preview.instructions)
+  const environment = textOf(approval.preview.environment), scope = textOf(approval.preview.scope)
+  const specs = Array.isArray(approval.preview.specs) ? approval.preview.specs.filter((item): item is string => typeof item === 'string' && item.length > 0) : []
   const criteria = !plan && Array.isArray(approval.preview.acceptance_criteria) ? approval.preview.acceptance_criteria.filter((c): c is string => typeof c === 'string') : []
   return <section className="agent-approval" role="region" aria-label={`Approval: ${title}`}>
     <h3>{title}</h3>
     {approval.preview.purpose && <p className="agent-purpose">{approval.preview.purpose}</p>}
     {!!approval.preview.actions?.length && <ul className="agent-actions">{approval.preview.actions.map(action => <li key={action}>{action}</li>)}</ul>}
     {plan && <RoadmapPlan plan={plan} />}
+    {specs.length > 0 && <ul className="agent-criteria" aria-label="Packages">{specs.map(spec => <li key={spec}><code>{spec}</code></li>)}</ul>}
+    {(environment || scope) && <p className="agent-binding">{scope ?? 'Environment'}{environment ? ` · ${environment}` : ''}</p>}
     {explanation && <p className="agent-purpose">{explanation}</p>}
     {instructions && <p className="agent-purpose"><strong>Instructions:</strong> {instructions}</p>}
     {criteria.length > 0 && <ul className="agent-criteria" aria-label="Acceptance criteria">{criteria.map((c, i) => <li key={i}>{c}</li>)}</ul>}

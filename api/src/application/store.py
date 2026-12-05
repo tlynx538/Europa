@@ -18,8 +18,9 @@ import uuid
 from notebooks.store import NotebookError, NotebookStore, source, source_hash
 from application.models import Evidence, Task
 from agents.schema import AGENT_SCHEMA, RECORDS_V7, RECORD_DEPENDENTS
+from runtime.packages import PACKAGE_SCHEMA
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 
 class ApplicationError(NotebookError):
@@ -123,10 +124,10 @@ class ApplicationStore:
             self.db.execute('PRAGMA journal_mode=WAL')
             self.db.execute('PRAGMA synchronous=FULL')
             version = self.db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, 2, 3, 4, 5, 6, 7): raise ApplicationError('Unsupported application schema version', 503)
+            if version not in (0, 1, 2, 3, 4, 5, 6, 7, 8): raise ApplicationError('Unsupported application schema version', 503)
             # v1 and v7 table rebuilds must disable FK enforcement outside BEGIN; all
             # original rows and dependent tables are checked before commit.
-            rebuild = version < SCHEMA_VERSION
+            rebuild = version < 7  # v8 only adds a table
             if rebuild: self.db.execute('PRAGMA foreign_keys=OFF')
             try:
                 with self.transaction():
@@ -150,6 +151,11 @@ class ApplicationStore:
                         self.db.execute('PRAGMA user_version=6')
                     if version < 7:
                         self._migrate_v7()
+                    if version < 8:
+                        # Phase 4D-B: package install journal (new table only; no rebuild).
+                        for statement in PACKAGE_SCHEMA:
+                            self.db.execute(statement)
+                        self.db.execute('PRAGMA user_version=8')
                     if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='workspace_operations'").fetchone() is None:
                         raise ApplicationError('Missing workspace journal', 503)
                     for name in ('project_intents', 'project_bindings'):

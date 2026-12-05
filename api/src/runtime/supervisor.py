@@ -15,8 +15,15 @@ from runtime.contracts import (
 
 class RuntimeSupervisor:
     def __init__(self, providers: dict[str, RuntimeProvider], *, default_provider="local",
-                 default_resources=None, admission=None):
+                 default_resources=None, admission=None, environment_resolver=None):
         self.providers = providers
+        # Optional async `notebook_id -> (env_id, JUPYTER_PATH)` for new local runtimes only.
+        # Runs outside the notebook lock so slow/failed creation never blocks interrupt/destroy.
+        self.environment_resolver = environment_resolver
+        self.environments: dict[str, str] = {}  # runtime_id -> env_id of its kernelspec
+        # (notebook_id, env_id | None while resolving) -> callers resolving/provisioning it.
+        self.environment_pending: dict[tuple[str, str | None], int] = {}
+        self.environment_failures: dict[str, str] = {}  # notebook_id -> last preparation error
         self.default_provider = default_provider
         self.default_resources = default_resources
         self.admission = admission
@@ -54,7 +61,51 @@ class RuntimeSupervisor:
             self._generations[handle.runtime_id] = handle.generation
             return handle
 
+    def _needs_environment(self, spec):
+        return (self.environment_resolver is not None and spec.provider == "local"
+                and spec.notebook_id not in self.notebooks)
+
     async def ensure(self, spec: RuntimeSpec):
+        environment = None
+        while True:
+            if environment is None and self._needs_environment(spec):
+                if self._closing:
+                    raise RuntimeErrorBase("Runtime supervisor is closing")
+                key = (spec.notebook_id, None)
+                self.environment_pending[key] = self.environment_pending.get(key, 0) + 1
+                try:
+                    environment = await self.environment_resolver(spec.notebook_id)
+                except BaseException as exc:
+                    if not isinstance(exc, asyncio.CancelledError):
+                        self.environment_failures[spec.notebook_id] = str(exc)
+                    raise
+                finally:
+                    self._unpend(key)
+            key = (spec.notebook_id, environment[0]) if environment else None
+            if key:
+                self.environment_pending[key] = self.environment_pending.get(key, 0) + 1
+            try:
+                result = await self._ensure(spec, environment)
+            finally:
+                if key:
+                    self._unpend(key)
+            if result is not None:
+                return result
+            # A runtime vanished between the unlocked check and the lock; resolve, then retry.
+
+    def _unpend(self, key):
+        count = self.environment_pending.pop(key, 1) - 1
+        if count:
+            self.environment_pending[key] = count
+
+    def environment_users(self, env_id):
+        """Notebooks whose live runtime (or pending provision) uses `env_id`."""
+        users = {self.handles[runtime_id].notebook_id for runtime_id, used in self.environments.items()
+                 if used == env_id and runtime_id in self.handles}
+        users.update(notebook for notebook, used in self.environment_pending if used == env_id)
+        return users
+
+    async def _ensure(self, spec: RuntimeSpec, environment):
         async with self._lock(spec.notebook_id):
             if self._closing:
                 raise RuntimeErrorBase("Runtime supervisor is closing")
@@ -87,6 +138,10 @@ class RuntimeSupervisor:
                 return await self._ensure_admitted(spec, provider)
             if spec.resource_profile is not None:
                 raise AdmissionRejected("Resource-profile admission is available only for managed containerd notebooks")
+            if self._needs_environment(spec):
+                if environment is None:
+                    return None
+                spec = replace(spec, environment={**spec.environment, "JUPYTER_PATH": environment[1]})
             handle = await provider.provision(spec)
             endpoint = handle.endpoint
             # Publish ownership before any further awaited setup. Failed cleanup
@@ -94,6 +149,9 @@ class RuntimeSupervisor:
             self.handles[handle.runtime_id] = handle
             self.notebooks[spec.notebook_id] = handle.runtime_id
             self._generations[handle.runtime_id] = handle.generation
+            if environment:
+                self.environments[handle.runtime_id] = environment[0]
+                self.environment_failures.pop(spec.notebook_id, None)
             client = None
             try:
                 client = GatewayClient(endpoint.url, endpoint.token)
@@ -106,6 +164,7 @@ class RuntimeSupervisor:
                 await provider.destroy(handle.runtime_id)
                 self._clients.pop(handle.runtime_id, None)
                 self._generations.pop(handle.runtime_id, None)
+                self.environments.pop(handle.runtime_id, None)
                 self.handles.pop(handle.runtime_id, None)
                 self.notebooks.pop(spec.notebook_id, None)
                 raise
@@ -268,6 +327,7 @@ class RuntimeSupervisor:
                     await self.providers[handle.provider].destroy(runtime_id)
             self._clients.pop(runtime_id, None)
             self._unavailable.discard(runtime_id)
+            self.environments.pop(runtime_id, None)
             del self._generations[runtime_id]
             del self.handles[runtime_id]
             del self.notebooks[notebook_id]

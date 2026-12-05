@@ -4,7 +4,8 @@ Status: implemented on `feature/phase4d-coding-agent` (base `main` `c83c683`, Ph
 merged). Stages 1–3 of the owner brief
 [agent-prompts/phase4d-coding-agent.md](agent-prompts/phase4d-coding-agent.md). Validation
 evidence is in [phase4d-validation.md](phase4d-validation.md). Stage 4 (project kernel
-environments and the package installer) is PR B and is not part of this branch.
+environments and the package installer) is PR B. On `feature/phase4d-project-envs` it is
+documented in [phase4d-project-envs.md](phase4d-project-envs.md).
 
 ## What is built
 
@@ -221,5 +222,6 @@ second stale conflict gets an honest report.
 - In the Gateway "unknown outcome" test, the outcome is produced by cancelling the service's
   execution task mid-run, not by killing the server process.
 - The demo provider's plans and code are templates, not analyses of the notebook.
-- No package installation and no project kernel environments yet (PR B): numpy and pandas
-  are unavailable to agent code.
+- Project kernel environments and package installs are PR B
+  ([phase4d-project-envs.md](phase4d-project-envs.md)). On `main` before that PR, numpy and
+  pandas are unavailable to agent code.

@@ -1,25 +1,30 @@
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public recoveryNotebookId?: string) { super(message) }
+  constructor(public status: number, message: string, public recoveryNotebookId?: string, public detail?: unknown) { super(message) }
 }
 
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+type RequestOptions = RequestInit & { timeout?: number }
+
+export async function request<T>(path: string, init?: RequestOptions): Promise<T> {
+  const timeout = init?.timeout ?? 15_000
+  const { timeout: _timeout, ...rest } = init ?? {}
   const response = await fetch(`/api${path}`, {
-    ...init,
+    ...rest,
     // Expiring a browser waiter does not cancel server-owned execution/mutations.
-    signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(init?.signal ? [init.signal] : [])]),
+    signal: AbortSignal.any([AbortSignal.timeout(timeout), ...(rest.signal ? [rest.signal] : [])]),
     cache: 'no-store',
-    headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
+    headers: { ...(rest.body ? { 'Content-Type': 'application/json' } : {}), ...rest.headers },
   })
   if (!response.ok) {
     let message = `HTTP ${response.status}`
     let recoveryNotebookId: string | undefined
+    let detail: unknown
     try {
       const body = await response.json()
-      const detail = body.detail
-      message = typeof detail === 'string' ? detail : typeof detail?.message === 'string' ? detail.message : message
-      if (response.status === 503 && path === '/notebooks' && init?.method === 'POST' && typeof detail?.notebook_id === 'string' && /^[a-f0-9]{32}$/.test(detail.notebook_id) && detail.recovery === `/api/notebooks/${detail.notebook_id}/conversation`) recoveryNotebookId = detail.notebook_id
+      detail = body.detail
+      message = typeof detail === 'string' ? detail : typeof (detail as { message?: unknown })?.message === 'string' ? (detail as { message: string }).message : message
+      if (response.status === 503 && path === '/notebooks' && rest.method === 'POST' && typeof (detail as { notebook_id?: unknown })?.notebook_id === 'string' && /^[a-f0-9]{32}$/.test((detail as { notebook_id: string }).notebook_id) && (detail as { recovery?: unknown }).recovery === `/api/notebooks/${(detail as { notebook_id: string }).notebook_id}/conversation`) recoveryNotebookId = (detail as { notebook_id: string }).notebook_id
     } catch { /* preserve status */ }
-    throw new ApiError(response.status, message, recoveryNotebookId)
+    throw new ApiError(response.status, message, recoveryNotebookId, detail)
   }
   if (response.status === 204) return undefined as T
   return response.json() as Promise<T>

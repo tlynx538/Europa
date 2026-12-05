@@ -173,9 +173,13 @@ Backend: each row of the table above, including notes-only completion and a code
 *(Not part of PR A. Summary of the brief retained for PR B.)* Every project gets its own kernel
 environment and standalone notebooks share a workspace-default environment, under
 `<EUROPA_APPLICATION_ROOT>/kernel-envs/<project_id|workspace-default>/` (private, 0700, no
-symlink following), created with `python -m venv --system-site-packages` and a `python3`
-kernelspec, wired only through `RuntimeSpec.environment` and the existing supervisor and
-Gateway client. Packages install through an owner dialog (Kernel → Packages…) or an
+symlink following), created with `python -m venv` without `--system-site-packages`, plus
+`europa-base.pth` pointing at Europa's `.venv` site-packages. The kernelspec sets
+`PATH` and `VIRTUAL_ENV`. It is wired only through `RuntimeSpec.environment` and the
+existing supervisor and Gateway client. `JUPYTER_PATH` is an allowlisted local-provider
+exception (inside `kernel-envs/`, no symlinked components, kernelspec `argv[0]` is that
+environment's `bin/python`). Gateway reads `kernel_dirs` from `JUPYTER_PATH` only when
+that variable is set; unset keeps the previous kernelspec directory. Packages install through an owner dialog (Kernel → Packages…) or an
 approval-required `install_packages` agent tool; strict PEP 508 validation with
 `packaging.requirements.Requirement` (no URLs, paths, VCS, options or markers; 1–10 specs);
 `asyncio.create_subprocess_exec` of the environment's pip, never a shell; 600 s timeout;

@@ -257,6 +257,21 @@ automatically, attributed to `coding_agent`, only when a receipt (or, for notes,
 verifies the work; the owner can reopen it. See
 [Coding Agent](docs/phase4d-coding-agent.md) and [Phase 4D validation](docs/phase4d-validation.md).
 
+## Packages (Phase 4D)
+
+Each project has a private kernel environment under the application root
+(`kernel-envs/`); standalone notebooks share `workspace-default`. The environment is a
+venv without system site-packages, with `europa-base.pth` so the kernel can import
+Europa's installed libraries. Packages installed for a project stay in that environment
+and do not change Europa's `.venv`. **Kernel → Packages…** installs PEP 508 requirements
+(the click is the confirmation) or resets the environment when no live runtime or
+install is using it. With agents enabled, `install_packages` is a separate approval.
+The Coding Agent may propose it only after a `ModuleNotFoundError` or `ImportError`,
+once for that failed run, and then only re-run the same unchanged cell. A restart
+while pip is running leaves the install `uncertain`; it is not retried. Containerd and
+externally attached Gateways return 501. See
+[Project environments](docs/phase4d-project-envs.md).
+
 ## API overview
 
 OpenAPI and Swagger documentation are available while Europa is running:
@@ -348,7 +363,8 @@ Containerd tests require approved Linux infrastructure and explicit
   [validation](docs/phase4b-validation.md)
 - [Phase 4C Notebook Coordinator](docs/phase4c-notebook-coordinator.md) and
   [validation](docs/phase4c-validation.md)
-- [Phase 4D Coding Agent](docs/phase4d-coding-agent.md) and
+- [Phase 4D Coding Agent](docs/phase4d-coding-agent.md),
+  [project environments](docs/phase4d-project-envs.md) and
   [validation](docs/phase4d-validation.md)
 - [Notebook persistence](docs/notebook-persistence.md)
 - [Projects and conversations](docs/conversational-notebooks.md)
