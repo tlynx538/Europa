@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import ipaddress
 import json
 import os
+import re
 from urllib.parse import urlparse
 
 import httpx
@@ -46,6 +47,54 @@ class Provider:
 
     async def close(self):
         pass
+
+
+_TOKEN = re.compile(r'<\|[^|>]{0,80}\|>')
+_ARGUMENT = re.compile(r'<\|open\|>argument key="([^"]+)"[^<]*<\|sep\|>(.*?)<\|close\|>argument', re.S)
+
+
+def recover_native_tools(content, calls):
+    """Drop native tool-call markup from visible text and recover an ask_owner call.
+
+    Some models write `<|open|>argument ... <|sep|> ... <|close|>` into `content`
+    instead of `tool_calls`. That markup must never be shown. When it carries
+    questions, it becomes one ask_owner call the harness can run or reject.
+    """
+    content = content or ''
+    calls = list(calls)
+    if '<|' not in content:
+        return content, calls
+    if calls:
+        return _TOKEN.sub('', content).strip(), calls
+    prose = _TOKEN.sub('', content.split('<|', 1)[0]).strip()
+    arguments = {}
+    for match in _ARGUMENT.finditer(content):
+        key, raw = match.group(1), match.group(2).strip()
+        if not key or key.startswith('<') or key == 'argument key':
+            continue
+        try:
+            arguments[key] = json.loads(raw.split('<|', 1)[0])
+        except ValueError:
+            arguments[key] = raw.split('<|', 1)[0].strip()
+    named = re.search(r'<\|(?:tool_call|open\|>call)<\|sep\|>([A-Za-z0-9_]+)', content)
+    name = named.group(1) if named else None
+    if name is None and ('questions' in arguments or 'preamble' in arguments):
+        name = 'ask_owner'
+    if name != 'ask_owner':
+        return _TOKEN.sub('', content).strip(), calls
+    questions = arguments.get('questions')
+    if not isinstance(questions, list):
+        questions = [item for item in re.findall(r'"([^"\n]{12,500})"', content)
+                     if '<|' not in item and not item.startswith('argument')]
+    questions = [item.strip() for item in questions if isinstance(item, str) and item.strip()][:6]
+    if not questions:
+        return prose or _TOKEN.sub('', content).strip(), calls
+    payload = {'questions': questions}
+    preamble = arguments.get('preamble')
+    if isinstance(preamble, str) and preamble.split('<|', 1)[0].strip():
+        payload['preamble'] = preamble.split('<|', 1)[0].strip()[:1000]
+    calls.append(ToolCallRequest(id='native_0', name='ask_owner', arguments=json.dumps(payload)))
+    return prose, calls
 
 
 def _wire_messages(messages):
@@ -113,7 +162,8 @@ class OpenAICompatibleProvider(Provider):
             calls.append(ToolCallRequest(id=str(call.get('id') or f'call_{index}'),
                                          name=str(function.get('name', '')), arguments=arguments))
         usage = payload.get('usage') or {}
-        return ModelResponse(content=message.get('content') or '', tool_calls=calls,
+        content, calls = recover_native_tools(message.get('content') or '', calls)
+        return ModelResponse(content=content, tool_calls=calls,
                              usage={k: usage[k] for k in ('prompt_tokens', 'completion_tokens', 'total_tokens')
                                     if isinstance(usage.get(k), int)},
                              finish_reason=choice.get('finish_reason'))

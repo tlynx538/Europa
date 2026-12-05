@@ -1,4 +1,6 @@
 """Root-confined workspace browsing and journaled mutations."""
+import re
+
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
@@ -46,6 +48,39 @@ async def create_notebook(request: Request, body: CreateBody):
 @router.get('/workspace/notebooks/{notebook}/location')
 async def notebook_location(request: Request, notebook: str):
     return await run_in_threadpool(request.app.state.notebook_store.location, notebook)
+
+
+_UPLOAD_NAME = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,120}$')
+
+
+def _upload(request, notebook, filename, data):
+    from workspace.browser import WorkspaceError
+    name = filename.replace('\\', '/').rsplit('/', 1)[-1].strip()
+    if not _UPLOAD_NAME.fullmatch(name) or name.lower().endswith('.ipynb'):
+        raise WorkspaceError(400, 'Use a plain file name such as data.csv. Notebooks are not uploaded here.')
+    if len(data) > 20 * 1024 * 1024:
+        raise WorkspaceError(400, 'File is larger than 20 MB')
+    if not data:
+        raise WorkspaceError(400, 'The file is empty')
+    location = request.app.state.notebook_store.location(notebook)
+    if not location or not location.get('project_path'):
+        raise WorkspaceError(400, 'Link this notebook to a project before uploading a file')
+    return mutation(request).place(f"{location['project_path']}/{name}", data)
+
+
+@router.post('/workspace/notebooks/{notebook}/uploads', status_code=201)
+async def upload_notebook_file(notebook: str, request: Request):
+    """Raw body, named by X-Europa-Filename. Lands in the notebook's project directory."""
+    from workspace.browser import WorkspaceError
+    length = request.headers.get('content-length')
+    if length:
+        try:
+            if int(length) > 20 * 1024 * 1024:
+                raise WorkspaceError(400, 'File is larger than 20 MB')
+        except ValueError:
+            raise WorkspaceError(400, 'Invalid content length') from None
+    data = await request.body()
+    return await run_in_threadpool(_upload, request, notebook, request.headers.get('x-europa-filename', ''), data)
 
 
 def mutation(request: Request) -> WorkspaceMutation:

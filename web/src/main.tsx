@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import CodeMirror from '@uiw/react-codemirror'
 import { keymap } from '@codemirror/view'
 import { Prec } from '@codemirror/state'
-import Markdown from 'react-markdown'
+import { MarkdownView } from './MarkdownView'
 import { python } from '@codemirror/lang-python'
 import { request, type Receipt } from './api'
 import { Outputs } from './Output'
@@ -230,7 +230,7 @@ function App() {
           { key: 'Mod-Enter', run: () => { if (runnable(cell.id)) void nb.execute(cell.id); return true } },
           { key: 'Mod-s', run: () => { void nb.save(); return true } }, { key: 'Escape', run: view => { view.contentDOM.blur(); setMode('command'); return true } }])),
       ]} editable={!busy} onChange={value => nb.edit(cell.id, value)} /> }
-      {cell.cell_type === 'markdown' && (mode !== 'edit' || selectedCell !== cell.id) && <div className="markdown-preview" onDoubleClick={() => setMode('edit')}><Markdown skipHtml components={{ a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>[Image: {alt ?? ''}]</span> }}>{drafts[cell.id] ?? source(cell)}</Markdown></div>}
+      {cell.cell_type === 'markdown' && (mode !== 'edit' || selectedCell !== cell.id) && <div className="markdown-preview" onDoubleClick={() => setMode('edit')}><MarkdownView>{drafts[cell.id] ?? source(cell)}</MarkdownView></div>}
       {cell.cell_type === 'code' && !!cell.outputs?.length && <div className="cell-output"><Outputs outputs={cell.outputs} source={source(cell)} /></div>}
       {!cell.metadata.europa && typeof cell.metadata.europa_recovered_output === 'string' && <p className="muted">Historical output copied from conflict receipt {cell.metadata.europa_recovered_output}. Not a fresh execution result.</p>}
       {!!history.cells[cell.id]?.length && <div className="cell-history"><details className="receipt-history cell-receipts" data-history-cell={cell.id}><summary aria-label={`Execution history for cell ${index + 1}`} title={`Execution history for cell ${index + 1}`}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{history.cells[cell.id].length}</span><span className="visually-hidden"> execution receipts for cell {index + 1}</span></summary>
