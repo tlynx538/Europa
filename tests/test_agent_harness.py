@@ -55,7 +55,7 @@ def test_v6_to_v7_migration_preserves_records_and_append_only(tmp_path):
     app = ApplicationStore(tmp_path / 'app', nb)
     try:
         with app.transaction():
-            assert app.db.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION == 7
+            assert app.db.execute('PRAGMA user_version').fetchone()[0] == SCHEMA_VERSION == 8
             assert [tuple(r) for r in app.db.execute('SELECT * FROM records ORDER BY sequence')] == before
             assert [tuple(r) for r in app.db.execute('SELECT * FROM operations ORDER BY id')] == operations
         with pytest.raises(sqlite3.IntegrityError):

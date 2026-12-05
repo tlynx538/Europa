@@ -61,7 +61,7 @@ def roadmaps(h, project):
 
 def test_notebook_role_has_approval_gated_delegation_and_default_budget():
     role = ROLES['notebook_coordinator']
-    assert role.tools == ('read_notebook', 'read_roadmap', 'read_execution', 'propose_roadmap', 'ask_owner', 'delegate_task')
+    assert role.tools == ('read_notebook', 'read_roadmap', 'read_execution', 'propose_roadmap', 'ask_owner', 'delegate_task', 'install_packages')
     assert 'delegate' in role.capabilities and role.budget == Budget()
     assert REGISTRY['delegate_task'].approval is True and REGISTRY['delegate_task'].capability == 'delegate'
     run = {'role': 'notebook_coordinator', 'notebook_id': 'a' * 32, 'depth': 0}

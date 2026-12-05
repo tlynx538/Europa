@@ -175,6 +175,21 @@ assignment run model, the removed 4C assertion, and the unverified-completion ro
 ## Not validated / open
 
 - Containerd: not run (Linux infrastructure required).
-- Real LLM providers: journeys use the deterministic demo provider and scripted providers.
+- Real LLM providers: the demo and scripted journeys remain the repeatable suite.
+  One OpenRouter journey (model `nvidia/nemotron-3.5-super-vl:free`, disposable roots,
+  2026-12-05) did complete: Home created a project notebook, kickoff posted five
+  `needs_input` questions and a 4-task roadmap, Assign ran the first task, a
+  `ModuleNotFoundError` for numpy led to one approved `install_packages`, the same
+  cell then applied with row sums of 1, and the task auto-completed
+  (`accepted_by=coding_agent`, progress 25). The live runtime was the project
+  environment. Two observations, not harness failures: the model's first `ask_owner`
+  sent `questions` as a string and was rejected as invalid; it then called
+  `propose_roadmap` before the successful `ask_owner`, so the roadmap card was
+  approvable before the questions existed. The harness does not force that order.
 - The "cancelled with evidence → `in_progress`" branch has no dedicated test.
-- PR B (project kernel environments and package installer) is not started.
+- PR B (project kernel environments and package installer) is implemented on
+  `feature/phase4d-project-envs`. See [phase4d-project-envs.md](phase4d-project-envs.md).
+  Counts from this worktree, before a pull request: backend `pytest -q` 472 passed,
+  112 skipped; `pytest tests/test_kernel_environments_gateway.py tests/test_package_installs_gateway.py --run-local-gateway`
+  3 passed; `npm test` 137 passed; `npm run build` passed. The agent Playwright
+  journey and the Phase 3 Chrome suite were not re-run for this note.

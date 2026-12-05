@@ -1,11 +1,14 @@
 """Notebook-scoped view of project kernel environments (local provider only)."""
 import asyncio
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from notebooks.store import ID
 from runtime.environments import WORKSPACE_DEFAULT, EnvironmentInUse
+from runtime.packages import PYPI_WARNING, PackageError
 
 router = APIRouter(prefix='/notebooks')
 
@@ -100,3 +103,67 @@ async def reset_environment(notebook: str, request: Request):
         return JSONResponse(status_code=409, content={'detail': {
             'message': str(exc), 'env_id': env_id, 'notebooks': exc.notebooks, 'installs': exc.installs}})
     return {'env_id': env_id, 'removed': removed, 'state': 'missing'}
+
+
+# ---------------------------------------------------------------- packages (Phase 4D-B)
+
+class InstallRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    operation_id: str = Field(pattern=r'^[A-Za-z0-9_-]{1,128}$')
+    specs: list[str] = Field(min_length=1, max_length=10)
+
+
+def _installer(request):
+    installer = getattr(request.app.state, 'package_installer', None)
+    if installer is None:
+        raise HTTPException(501, "Package installs require Europa's local runtime provider")
+    return installer
+
+
+def _package_error(exc):
+    return JSONResponse(status_code=exc.status_code, content={'detail': str(exc)})
+
+
+@router.get('/{notebook}/packages')
+async def packages(notebook: str, request: Request):
+    environments, _ = _manager(request, notebook)
+    installer = _installer(request)
+    env_id = await _env_id(request, notebook, environments)
+    try:
+        installed = await installer.installed(env_id)
+    except PackageError as exc:
+        return _package_error(exc)
+    return {'env_id': env_id, 'scope': 'workspace' if env_id == WORKSPACE_DEFAULT else 'project',
+            'installed': installed, 'running': installer.running(env_id),
+            'history': await asyncio.to_thread(installer.history, env_id), 'warning': PYPI_WARNING}
+
+
+@router.post('/{notebook}/packages', status_code=202)
+async def install(notebook: str, request: Request, body: InstallRequest):
+    """Owner-confirmed install (the click is the approval); exact replay returns the same record."""
+    environments, _ = _manager(request, notebook)
+    installer = _installer(request)
+    env_id = await _env_id(request, notebook, environments)
+    try:
+        return await installer.submit(env_id, body.operation_id, body.specs, 'user')
+    except PackageError as exc:
+        return _package_error(exc)
+
+
+@router.get('/{notebook}/package-installs')
+async def install_history(notebook: str, request: Request, limit: Annotated[int, Query(ge=1, le=100)] = 20):
+    environments, _ = _manager(request, notebook)
+    installer = _installer(request)
+    env_id = await _env_id(request, notebook, environments)
+    return {'env_id': env_id, 'items': await asyncio.to_thread(installer.history, env_id, limit)}
+
+
+installs_router = APIRouter(prefix='/package-installs')
+
+
+@installs_router.get('/{install_id}')
+async def install_record(install_id: str, request: Request):
+    record = await asyncio.to_thread(_installer(request).get, install_id)
+    if record is None:
+        raise HTTPException(404, 'Package install not found')
+    return record

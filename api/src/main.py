@@ -1,3 +1,4 @@
+import asyncio
 import os
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -21,7 +22,8 @@ from runtime.containerd import ContainerdConfig, ContainerdRuntimeProvider
 from runtime.containerd_backend import SDKBridgeBackend
 from runtime.local import LocalRuntimeProvider
 from runtime.environments import KernelEnvironmentManager
-from notebooks.environment import environment_resolver, router as environment_router
+from notebooks.environment import environment_resolver, installs_router, router as environment_router
+from runtime.packages import PackageInstaller
 from runtime.supervisor import RuntimeSupervisor
 from runtime.admission_config import configured_admission
 from runtime.registry import RuntimeRegistry
@@ -91,6 +93,9 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
                 provider.kernel_environments = environments.root
                 supervisor.environment_resolver = environment_resolver(app, environments)
                 app.state.kernel_environments = environments
+                installer = PackageInstaller(application_store, environments)
+                await asyncio.to_thread(installer.recover)  # running -> uncertain; never re-run
+                app.state.package_installer = installer
             if guard:
                 guard.acquire()
                 registry_path = Path(os.environ.get('EUROPA_RUNTIME_REGISTRY',
@@ -130,6 +135,9 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
                     agents = getattr(app.state, 'agent_runtime', None)
                     if agents:
                         await agents.close()
+                    installer = getattr(app.state, 'package_installer', None)
+                    if installer:
+                        await installer.close()  # Terminates running pip; rows become uncertain.
                     observation = getattr(app.state, 'dashboard_observation', None)
                     if observation:
                         await observation.close()
@@ -158,13 +166,15 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
             return
         services = Services(app=application_store, notebooks=notebook_store, workspace=app.state.workspace,
                             mutation=app.state.workspace_mutation,
-                            notebook_service=lambda: getattr(app.state, 'notebook_service', None))
+                            notebook_service=lambda: getattr(app.state, 'notebook_service', None),
+                            packages=lambda: getattr(app.state, 'package_installer', None))
         runtime = AgentRuntime(services, provider, **(agent_options or {}))
         await runtime.start()
         app.state.agent_runtime = runtime
 
     app = FastAPI(lifespan=lifespan)
     app.state.kernel_environments = None
+    app.state.package_installer = None
     app.state.workspace = WorkspaceBrowser(workspace_root or Path(os.environ.get('EUROPA_WORKSPACE_ROOT', os.getcwd())))
 
     @app.exception_handler(WorkspaceError)
@@ -224,6 +234,7 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
     app.include_router(health_router)  # top-level GET/HEAD /health; side-effect free
     app.include_router(router, prefix="/api", tags=["kernel"])
     app.include_router(environment_router, prefix="/api", tags=["notebooks"])
+    app.include_router(installs_router, prefix="/api", tags=["notebooks"])
     app.include_router(notebook_router, prefix="/api", tags=["notebooks"])
     app.include_router(application_router, prefix="/api", tags=["application"])
     app.include_router(workspace_router, prefix="/api", tags=["workspace"])

@@ -45,6 +45,11 @@ Phase 4D Stage 2:
   denial or conflict is reported honestly as "nothing ran". A stale proposal the owner
   sends back with Re-propose is re-read (read_notebook) and proposed again once; a
   second stale conflict is reported honestly.
+- Phase 4D-B: an applied error receipt whose output names a missing module
+  ("No module named 'x'") gets one install_packages proposal for that module; after a
+  succeeded install the same cell is re-run with execute_cell; a denied, failed or
+  uncertain install is reported honestly and never re-proposed. A task title naming
+  europa_test_pkg gets a cell importing that offline test package.
 - Notebook Coordinator: "assign"/"start" (outside an open-questions answer)
   proposes delegate_task for the first task whose dependencies are completed.
 """
@@ -384,11 +389,16 @@ CODE = (
                 + "    print(f'step {step}: gap = {gap:.4f}')\n"),
 )
 GENERIC_CODE = "values = [1, 2, 3]\nprint('sum =', sum(values))\n"
+# Phase 4D-B: a task naming the offline test package imports it (ModuleNotFoundError until installed).
+PACKAGE_CODE = 'import europa_test_pkg\nprint(europa_test_pkg.VALUE)\n'
+MISSING = re.compile(r"(?:ModuleNotFoundError|ImportError): No module named '([A-Za-z0-9_]+)")
 
 
 def task_code(title):
     """Task-specific Markov code chosen by title; the title itself never enters the code."""
     lowered = (title or '').lower()
+    if 'europa_test_pkg' in lowered:
+        return PACKAGE_CODE
     return next((code for key, code in CODE if key in lowered), GENERIC_CODE)
 
 
@@ -459,6 +469,11 @@ def coding_turn(messages):
     if tool == 'execute_cell':
         if result.get('status') == 'ok':
             return ModelResponse(content='I added the cell and ran it; the receipt output is quoted below.', finish_reason='stop')
+        missing = MISSING.search(data.get('output') or '')
+        if (data.get('state') == 'applied' and data.get('status') == 'error' and missing
+                and not _calls_made(messages, 'install_packages')):
+            return _call('install_packages', f'The cell needs the missing package {missing.group(1)}; proposing to install it.', {
+                'specs': [missing.group(1)], 'explanation': f'Cell failed: No module named {missing.group(1)!r}'})
         if data.get('state') == 'applied' and data.get('status') == 'error' and not _calls_made(messages, 'replace_cell_source'):
             return _call('replace_cell_source', 'The run failed; proposing one repair of the same cell.', {
                 'cell_id': data['cell_id'], 'source': '# Repaired after an error receipt\n' + task_code(title),
@@ -466,6 +481,13 @@ def coding_turn(messages):
         if data.get('state') == 'applied':
             return ModelResponse(content='The cell ran but failed; I stopped after one repair. The receipt is quoted below.', finish_reason='stop')
         return ModelResponse(content=coding_report(result, 'run'), finish_reason='stop')
+    if tool == 'install_packages':
+        if result.get('status', 'ok') == 'ok':
+            ran = _calls_made(messages, 'execute_cell')
+            cell = json.loads(ran[-1]['arguments'] or '{}').get('cell_id') if ran else None
+            return _call('execute_cell', 'The package is installed; re-running the same cell.',
+                         {'cell_id': cell, 'explanation': 'Re-run after installing the missing package'})
+        return ModelResponse(content=coding_report(result, 'package install'), finish_reason='stop')
     return ModelResponse(content=coding_report(result, 'action'), finish_reason='stop')
 
 

@@ -13,6 +13,7 @@ import { Workspace } from './Workspace'
 import { ActionMenu, ActionItem, ActionSeparator } from './ActionMenu'
 import { groupReceipts } from './receiptGroups'
 import { CommentIndicator, HeaderSlot, Layout, StatusSlot, usePanels } from './Layout'
+import { PackagesDialog } from './PackagesDialog'
 import { source, useNotebook } from './useNotebook'
 import { Navigation, type Navigate } from './Navigation'
 import { all, type Project, type RecordData } from './applicationApi'
@@ -65,6 +66,7 @@ function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
   const shortcuts = useRef<HTMLDialogElement>(null)
   const [kernelOpen, setKernelOpen] = useState(false)
+  const [packagesOpen, setPackagesOpen] = useState(false)
   const kernelInfo = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     if (shortcutsOpen) shortcuts.current?.showModal()
@@ -167,7 +169,7 @@ function App() {
     <Menu name="Edit"><MenuItem disabled={!selectedCell || busy || nb.active} onSelect={copy} shortcut="C">Copy cell</MenuItem><MenuItem disabled={!selectedCell || busy || nb.active || dirty || !!remote} title={dirty ? 'Save all drafts before cutting a cell. Copy and paste remain available.' : 'Cut selected cell'} onSelect={cut} shortcut="X">Cut cell</MenuItem><MenuItem disabled={!clipboard || busy || nb.active} onSelect={paste} shortcut="V">Paste cell</MenuItem><Menubar.Separator className="menu-separator" /><MenuItem disabled={!selectedCell || busy || nb.active} onSelect={() => { const cell = doc?.cells.find(c => c.id === selectedCell); if (cell && confirm('Change cell type? Previous execution outputs will be cleared.')) void nb.mutate(`/cells/${cell.id}/type`, { cell_type: cell.cell_type === 'code' ? 'markdown' : 'code' }) }}>Toggle cell type</MenuItem><MenuItem disabled={!selectedCell || busy || nb.active || dirty} onSelect={() => { if (selectedCell && confirm('Delete selected cell?')) void nb.remove(selectedCell) }}>Delete cell</MenuItem></Menu>
     <Menu name="View"><Menubar.Sub><Menubar.SubTrigger className="menu-row">Theme <span className="menu-shortcut" aria-hidden="true">›</span></Menubar.SubTrigger><Menubar.Portal><Menubar.SubContent className="menu-content" collisionPadding={8} sideOffset={4}><Menubar.RadioGroup value={theme} onValueChange={setTheme}>{['system', 'light', 'dark'].map(value => <Menubar.RadioItem key={value} className="menu-row" value={value}><Menubar.ItemIndicator className="menu-indicator">●</Menubar.ItemIndicator>{value[0].toUpperCase() + value.slice(1)}</Menubar.RadioItem>)}</Menubar.RadioGroup></Menubar.SubContent></Menubar.Portal></Menubar.Sub><Menubar.Separator className="menu-separator" /><Menubar.CheckboxItem className="menu-row" checked={nb.autosave} onCheckedChange={nb.setAutosave}><Menubar.ItemIndicator className="menu-indicator">✓</Menubar.ItemIndicator>Autosave</Menubar.CheckboxItem><PanelMenuItem side="left" /><Menubar.Separator className="menu-separator" /><MenuItem disabled={!receipts.length} onSelect={revealHistory}>Execution history</MenuItem><MenuItem onSelect={() => setActivity(!activity)}>Contextual activity</MenuItem></Menu>
     <Menu name="Run"><MenuItem disabled={!runnable(selectedCell)} onSelect={() => { if (selectedCell && runnable(selectedCell)) void nb.execute(selectedCell) }}>Run selected cell</MenuItem><MenuItem disabled={!canRun} onSelect={() => void nb.runAll()}>Run all (sequential)</MenuItem></Menu>
-    <Menu name="Kernel"><MenuItem onSelect={() => { setOpenMenu(null); setKernelOpen(true) }}>Kernel information</MenuItem></Menu>
+    <Menu name="Kernel"><MenuItem onSelect={() => { setOpenMenu(null); setKernelOpen(true) }}>Kernel information</MenuItem><MenuItem disabled={!id} onSelect={() => { setOpenMenu(null); setPackagesOpen(true) }}>Packages…</MenuItem></Menu>
     <Menu name="Help"><MenuItem onSelect={() => { setOpenMenu(null); setShortcutsOpen(true) }}>Keyboard shortcuts</MenuItem></Menu>
     </Menubar.Root>{id === routeId && doc && <div className="toolbar editor-tools" role="toolbar" aria-label="Notebook commands" onMouseDown={event => { if ((event.target as HTMLElement).closest('button')) event.preventDefault() }}><span className="editor-mode">Mode: {mode}</span>
       <button aria-label="Save notebook" title="Save notebook" disabled={busy || !dirty || !!remote} onClick={() => void nb.save()}><EditorIcon name="save" /></button>
@@ -190,6 +192,7 @@ function App() {
   }} renderNotebook={canvas => <main className="notebook-column"><div className="notebook-editor" ref={notebookScroll} onScroll={event => { if (id === routeId) sessionStorage.setItem(`europa.notebook.scroll.${routeId}`, String(event.currentTarget.scrollTop)) }}>
     <dialog ref={shortcuts} className="editor-dialog" aria-label="Keyboard shortcuts" onClose={() => { setShortcutsOpen(false); document.querySelector<HTMLElement>('.notebook-menubar [data-state][aria-haspopup=menu]:last-of-type')?.focus() }}><h2>Keyboard shortcuts</h2><p>Shift+Enter runs a code cell and selects the next cell; Ctrl/Cmd+Enter runs without advancing; Ctrl/Cmd+S saves drafts. Escape leaves edit mode. In command mode: J/K or arrows select cells, Enter edits, A/B inserts above/below, C copies, V pastes, X cuts saved cells, D D deletes saved cells, M/Y changes cell type. Receipt history records execution outcomes. Kernel restart is unavailable.</p><button onClick={() => setShortcutsOpen(false)}>Close shortcuts</button></dialog>
     <dialog ref={kernelInfo} className="editor-dialog" aria-label="Kernel information" onClose={() => { setKernelOpen(false); Array.from(document.querySelectorAll<HTMLElement>('.notebook-menubar [aria-haspopup=menu]')).find(element => element.textContent === 'Kernel')?.focus() }}><h2>Kernel information</h2><p>Observed kernel: {nb.session.state} ({nb.session.kernels}). Restart and shutdown are unavailable without a verified notebook-scoped control contract. Saved outputs do not preserve interpreter state.</p><button onClick={() => setKernelOpen(false)}>Close kernel information</button></dialog>
+    {packagesOpen && id === routeId && id && <PackagesDialog notebookId={id} onClose={() => { setPackagesOpen(false); Array.from(document.querySelectorAll<HTMLElement>('.notebook-menubar [aria-haspopup=menu]')).find(element => element.textContent === 'Kernel')?.focus() }} />}
     {id !== routeId && <p role="status">Opening notebook…</p>}
     {id === routeId && <>
     <div className="notebook-surface">

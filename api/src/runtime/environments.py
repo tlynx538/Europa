@@ -128,6 +128,9 @@ class KernelEnvironmentManager:
     def jupyter_path(self, env_id: str) -> str:
         return str(self.path(env_id) / 'share/jupyter')
 
+    def verify(self, env_id: str) -> dict:
+        return verify_environment(self.path(env_id))
+
     def _lock(self, env_id):
         return self._locks.setdefault(env_id, asyncio.Lock())
 

@@ -32,6 +32,13 @@ class ToolError(Exception):
         self.kind = kind
 
 
+class ToolUncertain(ToolError):
+    """A side effect may have happened; the harness records `uncertain` and never retries."""
+
+    def __init__(self, message):
+        super().__init__(message, 'uncertain')
+
+
 class Args(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
@@ -694,6 +701,86 @@ async def reconcile_execute(ctx, _args, _binding, _partial):
     return 'succeeded', _execution_result(receipt)
 
 
+# --------------------------------------------------------------------------- packages (Phase 4D-B)
+
+class InstallPackagesArgs(Args):
+    specs: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
+        min_length=1, max_length=10, description='PEP 508 names with optional extras/version specifiers, e.g. "pandas>=2,<3"')
+    explanation: str = Field(min_length=1, max_length=2000, description='Why these packages are needed')
+
+
+REQUESTED_BY = {'coding_agent': 'coding_agent', 'notebook_coordinator': 'coordinator'}
+
+
+def _installer(ctx):
+    installer = (getattr(ctx.services, 'packages', None) or (lambda: None))()
+    if installer is None:
+        raise ToolError("Package installs require Europa's local runtime provider", 'policy')
+    return installer
+
+
+def _env_for(ctx, installer):
+    from notebooks.environment import project_for
+    return installer.environments.env_id(project_for(ctx.services.notebooks, ctx.notebook_id))
+
+
+async def bind_install(ctx, args):
+    from runtime.packages import PackageError, validate_specs
+    installer = _installer(ctx)
+    try:
+        specs = validate_specs(args.specs)
+    except PackageError as exc:
+        raise ToolError(str(exc), 'invalid') from None
+    return {'env_id': await run_sync(_env_for, ctx, installer), 'specs': specs}
+
+
+def preview_install(_ctx, args, binding):
+    from runtime.packages import PYPI_WARNING
+    from runtime.environments import WORKSPACE_DEFAULT
+    scope = 'shared workspace environment' if binding['env_id'] == WORKSPACE_DEFAULT else 'project environment'
+    return {'title': 'Install packages', 'environment': binding['env_id'], 'scope': scope,
+            'specs': binding['specs'], 'explanation': args.explanation, 'warning': PYPI_WARNING}
+
+
+def _install_result(record):
+    tail = clip('\n'.join((record.get('output_tail') or '').splitlines()[-15:]), 1500)
+    specs = ', '.join(record['specs'])
+    if record['state'] == 'succeeded':
+        return {'summary': f'Installed {specs} into environment {record["env_id"]}. Re-run the failed cell.',
+                'data': {'install_id': record['id'], 'state': 'succeeded', 'specs': record['specs'], 'output_tail': tail},
+                'links': {'package_install_id': record['id']}}
+    if record['state'] == 'failed':
+        raise ToolError(f'Install of {specs} failed ({record.get("error") or "pip error"}). Nothing was retried.\n{tail}')
+    raise ToolUncertain(f'Install of {specs} has an unknown outcome ({record.get("error") or record["state"]}); '
+                        'it was not retried. Check installed packages before trying again.')
+
+
+async def install_packages(ctx, args, binding):
+    from runtime.packages import PackageError
+    installer = _installer(ctx)
+    if await run_sync(_env_for, ctx, installer) != binding['env_id']:
+        raise ToolError('The notebook moved to another environment after this install was proposed; nothing was installed.', 'conflict')
+    try:
+        record = await installer.submit(binding['env_id'], ctx.operation_id, binding['specs'],
+                                        REQUESTED_BY.get(ctx.run['role'], 'coordinator'))
+    except PackageError as exc:
+        raise ToolError(f'Install was not started: {exc}', 'conflict' if exc.status_code == 409 else 'error') from None
+    return _install_result(await installer.wait(record['id']))
+
+
+async def reconcile_install(ctx, _args, _binding, _partial):
+    """The journal row (by operation ID) decides; a running/uncertain row is never re-run."""
+    record = await run_sync(_installer(ctx).by_operation, ctx.operation_id)
+    if record is None:
+        return 'not_applied', None  # Journaled before pip starts: absent means nothing ran.
+    try:
+        return 'succeeded', _install_result(record)
+    except ToolUncertain as exc:
+        return 'uncertain', {'status': 'uncertain', 'summary': str(exc)}
+    except ToolError as exc:
+        return 'failed', {'status': 'error', 'summary': str(exc)}
+
+
 # --------------------------------------------------------------------------- registry
 
 def _tool(name, description, args, capability, execute, *, approval=False, idempotency='read', timeout=30.0,
@@ -736,6 +823,10 @@ REGISTRY = {tool.name: tool for tool in [
     _tool('execute_cell', 'Propose running one saved code cell through the notebook kernel. Requires owner approval.',
           ExecuteCellArgs, 'execute:notebook', execute_cell, approval=True, idempotency='receipt', timeout=180,
           bind=bind_execute, preview=preview_execute, reconcile=reconcile_execute),
+    _tool('install_packages', "Propose installing Python packages into this notebook's project environment "
+          '(downloaded from PyPI). Requires owner approval.',
+          InstallPackagesArgs, 'install:packages', install_packages, approval=True, idempotency='operation_id',
+          timeout=660, bind=bind_install, preview=preview_install, reconcile=reconcile_install),
 ]}
 
 

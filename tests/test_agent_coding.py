@@ -292,7 +292,7 @@ async def test_coding_agent_cannot_delegate_plan_create_or_ask(make, monkeypatch
         ('create_project_notebook', 'rejected', 'policy'), ('ask_owner', 'rejected', 'policy')]
     sent = h.provider.calls[0]['tools']
     assert sorted(sent) == sorted(['read_notebook', 'read_execution', 'insert_code_cell', 'insert_markdown_cell',
-                                   'replace_cell_source', 'execute_cell'])
+                                   'replace_cell_source', 'execute_cell', 'install_packages'])
     assert len(coding_runs(h)) == 1 and len(h.application.listing('roadmap', project=project)['items']) == 1
 
 
