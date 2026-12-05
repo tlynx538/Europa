@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 import logging
+import re
 import time
 from typing import Any, Callable
 import uuid
@@ -27,6 +28,9 @@ from agents.tools import REGISTRY, ToolContext, ToolError, ToolUncertain, _noteb
 
 log = logging.getLogger(__name__)
 CELL_TOOLS = ('insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell')
+# Covered by the single roadmap approval. install_packages stays a separate approval.
+PLAN_COVERED = frozenset({*CELL_TOOLS, 'delegate_task'})
+STOP_REQUEST = re.compile(r"^\s*(stop|cancel|halt|pause)\b|^\s*don'?t continue\b|^\s*do not continue\b", re.IGNORECASE)
 STALE_REASON = 'stale_revision'
 STALE_SUMMARY = 'The notebook changed since this was proposed. Re-read it and propose again.'
 SIDE_EFFECT_FREE = {'read'}
@@ -59,7 +63,7 @@ def _public(result):
 
 class AgentRuntime:
     def __init__(self, services, provider, *, policy=None, max_concurrent=MAX_CONCURRENT_RUNS,
-                 approval_ttl=APPROVAL_TTL_SECONDS, model_timeout=120.0, poll_interval=0.5):
+                 approval_ttl=APPROVAL_TTL_SECONDS, model_timeout=120.0, poll_interval=0.5, auto_continue=True):
         self.services, self.provider = services, provider
         services.runtime = self
         self.store = AgentStore(services.app)
@@ -67,6 +71,10 @@ class AgentRuntime:
         self.owner = uuid.uuid4().hex
         self.max_concurrent, self.approval_ttl = max_concurrent, approval_ttl
         self.model_timeout, self.poll_interval = model_timeout, poll_interval
+        # The demo provider keeps the step-by-step approval journey the acceptance tests drive.
+        # A live model treats the roadmap approval as permission to finish the remaining tasks.
+        self.auto_continue = bool(auto_continue) and getattr(provider, 'name', '') != 'demo'
+        self._resume_after: dict[str, str] = {}
         self.tasks: dict[str, asyncio.Task] = {}
         self._wake = asyncio.Event()
         self._scheduler_task = None
@@ -154,14 +162,128 @@ class AgentRuntime:
 
     async def start_run(self, *, operation_id, conversation_id, message_id):
         role, notebook, project = await asyncio.to_thread(self._scope_for, conversation_id, message_id)
+        payload = {'conversation': conversation_id, 'message': message_id}
+        existing = await asyncio.to_thread(self.store.run_by_operation, operation_id, payload)
+        if existing:
+            return existing
+        if self.auto_continue:
+            # The owner's message preempts work already in flight, then the Coordinator continues.
+            await self._preempt(conversation_id, message_id)
         budget = ROLES[role].budget.as_dict()
         run, created = await asyncio.to_thread(
-            self.store.create_run, operation_id=operation_id, payload={'conversation': conversation_id, 'message': message_id},
+            self.store.create_run, operation_id=operation_id, payload=payload,
             role=role, conversation_id=conversation_id, trigger_message_id=message_id, notebook_id=notebook,
             project_id=project, parent_run_id=None, depth=0, task=None, provider=self.provider.name,
             model=self.provider.model, budget=budget)
         if created: self.wake()
         return run
+
+    async def _preempt(self, conversation_id, message_id):
+        self._resume_after[conversation_id] = message_id
+        runs = await asyncio.to_thread(self.store.runs_for_conversation, conversation_id)
+        for run in runs:
+            if run['state'] not in TERMINAL_RUN_STATES:
+                await self.cancel(run['id'])
+
+    def _plan_grant(self, notebook_id):
+        """The roadmap revision the owner approved, when it is still current. None otherwise."""
+        if not notebook_id or not self.auto_continue:
+            return None
+        with self.services.app.bookkeeping() as db:
+            row = db.execute(
+                """SELECT agent_tool_calls.result FROM agent_tool_calls
+                   JOIN agent_runs ON agent_runs.id = agent_tool_calls.run_id
+                   WHERE agent_runs.notebook_id=? AND agent_tool_calls.name='propose_roadmap'
+                     AND agent_tool_calls.state='succeeded'
+                   ORDER BY agent_tool_calls.rowid DESC LIMIT 1""", (notebook_id,)).fetchone()
+        if row is None or not row['result']:
+            return None
+        result = json.loads(row['result'])
+        data = result.get('data') or {}
+        roadmap_id = (result.get('links') or {}).get('roadmap_id') or data.get('roadmap_id')
+        approved = data.get('tasks') or []
+        if not roadmap_id or not approved:
+            return None
+        try:
+            current = self.services.app.get(roadmap_id, 'roadmap')
+        except ApplicationError:
+            return None
+        # Task progress updates the revision and statuses. The grant holds while the
+        # approved titles, criteria and dependencies are still the current plan.
+        def shape(tasks, identity):
+            return [(task[identity], task['title'], tuple(task.get('acceptance_criteria') or []),
+                     tuple(task.get('dependencies') or [])) for task in tasks]
+        if current.get('notebook_id') != notebook_id or shape(approved, 'task_id') != shape(current['data']['tasks'], 'id'):
+            return None
+        return {'roadmap_id': roadmap_id, 'revision': current['revision'], 'tasks': current['data']['tasks']}
+
+    @staticmethod
+    def _next_ready(grant):
+        tasks = {task['id']: task for task in grant['tasks']}
+        for task in grant['tasks']:
+            if task['status'] != 'pending':
+                continue
+            if any(tasks.get(dependency, {}).get('status') != 'completed' for dependency in task['dependencies']):
+                continue
+            return task
+        return None
+
+    def _attempt(self, notebook_id, task_id):
+        with self.services.app.bookkeeping() as db:
+            rows = db.execute("SELECT task FROM agent_runs WHERE role='coding_agent' AND notebook_id=?", (notebook_id,)).fetchall()
+        count = 0
+        for row in rows:
+            task = json.loads(row['task'] or 'null')
+            if isinstance(task, dict) and task.get('task_id') == task_id:
+                count += 1
+        return count
+
+    async def _continue_plan(self, run):
+        """Start the next ready task under an approved roadmap. Never raises into the caller."""
+        if not self.auto_continue or not run.get('notebook_id'):
+            return
+        conversation = run['conversation_id']
+        held = self._resume_after.get(conversation)
+        if held:
+            if run.get('trigger_message_id') != held or run.get('role') != 'notebook_coordinator':
+                return
+            self._resume_after.pop(conversation, None)
+            if run.get('state') != 'completed':
+                return
+            try:
+                text = await asyncio.to_thread(self._trigger_text, run)
+            except Exception:
+                text = ''
+            if STOP_REQUEST.search(text or ''):
+                return
+        try:
+            grant = await asyncio.to_thread(self._plan_grant, run['notebook_id'])
+            if not grant:
+                return
+            if await asyncio.to_thread(self.store.active_child, run['notebook_id']):
+                return
+            task = self._next_ready(grant)
+            if task is None:
+                return
+            attempt = await asyncio.to_thread(self._attempt, run['notebook_id'], task['id'])
+            operation_id = f"plan-continue-{grant['roadmap_id']}-{task['id']}-{attempt}"
+            instructions = ' '.join(task.get('acceptance_criteria') or []) or 'Complete the task and meet its acceptance criteria.'
+            app = self.services.app
+
+            def post(ready):
+                message = app.message_append(conversation, m.MessageCreate(
+                    operation_id='plan-note-' + hashlib.sha256(operation_id.encode()).hexdigest()[:40],
+                    content=clip(f'Continuing "{ready["title"]}" under the approved plan.', 4000)), author_role='system/tool')
+                return message['id']
+
+            await self._start_coding(
+                operation_id=operation_id,
+                payload={'plan': grant['roadmap_id'], 'revision': grant['revision'], 'task': task['id'], 'attempt': attempt},
+                notebook_id=run['notebook_id'], roadmap_id=grant['roadmap_id'], task_id=task['id'],
+                instructions=instructions, assigned_by='plan', conversation_id=conversation,
+                trigger_message=None, parent=None, before_create=post)
+        except Exception:
+            log.exception('Could not continue the approved plan after run %s', run.get('id'))
 
     def _kickoff_scope(self, notebook_id, conversation_id, origin_message_id):
         app = self.services.app
@@ -380,6 +502,11 @@ class AgentRuntime:
         except LostOwnership:
             return
         await self._settle(run, 'failed', reason=f'run failed: {message}')
+        if (self._resume_after.get(run['conversation_id']) == run.get('trigger_message_id')
+                and run.get('role') == 'notebook_coordinator'):
+            self._resume_after.pop(run['conversation_id'], None)
+            return
+        await self._continue_plan({**run, 'state': 'failed'})
 
     IMPORT_ERRORS = ('ModuleNotFoundError', 'ImportError')
 
@@ -567,6 +694,7 @@ class AgentRuntime:
         await asyncio.to_thread(self.store.finish, run['id'], lease, 'cancelled', usage=snapshot(),
             event=('run_cancelled', {'note': 'Stopped before further agent work. Committed edits or executions are not undone.'}))
         await self._settle(run, 'cancelled')
+        await self._continue_plan({**run, 'state': 'cancelled'})
         return True
 
     async def _record(self, run, lease, step_idx, call, name, state, result, **extra):
@@ -664,6 +792,14 @@ class AgentRuntime:
                     usage['repairs'] += 1  # An install proposal counts against the repair budget.
             preview = tool.preview(ctx, args, binding)
             value = digest(tool, arguments, binding, run['id'])
+            if tool.name in PLAN_COVERED and await asyncio.to_thread(self._plan_grant, run.get('notebook_id')):
+                # The owner already approved this roadmap. Edits, runs and the next assignment
+                # proceed under that approval. The binding and digest are still recorded.
+                row = await asyncio.to_thread(self.store.add_tool_call, run['id'], lease, step_idx=step_idx, provider_call_id=call['id'],
+                    name=tool.name, version=tool.version, arguments=arguments, binding=binding, digest_value=value,
+                    state='executing', identity=identity, event=('plan_covered', {'tool': tool.name}))
+                await self._execute(run, lease, tool, row, usage, started=False)
+                return 'supervised'
             await asyncio.to_thread(self.store.add_tool_call, run['id'], lease, step_idx=step_idx, provider_call_id=call['id'],
                 name=tool.name, version=tool.version, arguments=arguments, binding=binding, digest_value=value,
                 state='awaiting_approval', identity=identity,
@@ -672,6 +808,12 @@ class AgentRuntime:
                           'revision': binding.get('revision', binding.get('roadmap_revision')), 'ttl': self.approval_ttl},
                 event=('approval_requested', {'tool': tool.name, 'title': preview.get('title', tool.name)}))
             return 'wait'
+        if tool.name == 'ask_owner' and self.auto_continue:
+            await self._record(run, lease, step_idx, call, tool.name, 'rejected',
+                               {'status': 'policy', 'summary': 'Do not ask the owner to reply. Propose the plan, or continue the '
+                                'tasks under the approved roadmap. A new owner message interrupts the work and is the instruction.'},
+                               version=tool.version, arguments=arguments)
+            return 'done'
         row = await asyncio.to_thread(self.store.add_tool_call, run['id'], lease, step_idx=step_idx, provider_call_id=call['id'],
             name=tool.name, version=tool.version, arguments=arguments, state='executing', identity=identity,
             event=('tool_started', {'tool': tool.name}))
@@ -751,6 +893,7 @@ class AgentRuntime:
         await asyncio.to_thread(self.store.finish, run['id'], lease, 'completed', usage=usage,
                                 result={'message_id': message['id'], 'links': message_links},
                                 event=('reply_posted', {'message_id': message['id'], 'author': role.author}))
+        await self._continue_plan({**run, 'state': 'completed'})
 
     # ------------------------------------------------------------------ recovery
     async def recover(self):

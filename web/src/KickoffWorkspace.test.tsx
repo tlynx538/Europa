@@ -55,7 +55,10 @@ it('marks Coordinator questions with a Needs your input badge, keeps user render
   expect(question.dataset.author).toBe('coordinator')
   expect(question.querySelector('.needs-input-badge')?.textContent).toBe('Needs your input')
   expect(question.querySelector('strong')?.textContent).toBe('coordinator')
-  expect(question.querySelector('p')?.textContent).toBe(QUESTIONS)
+  const rendered = question.querySelector('.message-markdown')
+  expect(rendered?.querySelectorAll('li')).toHaveLength(3)
+  expect(rendered?.textContent).toContain('Before we start on the Markov chain, a few questions:')
+  expect(rendered?.textContent).toContain('What outputs do you expect?')
   // The kickoff run (triggered by the coordinator-authored origin message) renders after the questions.
   expect(question.nextElementSibling?.classList.contains('agent-stream')).toBe(true)
   expect(question.nextElementSibling?.contains(card)).toBe(true)

@@ -1,5 +1,6 @@
 import asyncio
 import os
+import sys
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -246,4 +247,30 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
     return app
 
 
+def load_local_env():
+    """Apply gitignored api/.env for a local server. Tests and an already-set variable win."""
+    if 'pytest' in sys.modules:
+        return
+    path = Path(__file__).resolve().parents[1] / '.env'
+    try:
+        lines = path.read_text().splitlines()
+    except FileNotFoundError:
+        return
+    for raw in lines:
+        line = raw.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        if line.startswith('export '):
+            line = line[len('export '):].strip()
+        key, value = line.split('=', 1)
+        key = key.strip()
+        if not key or key in os.environ:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in {'"', "'"}:
+            value = value[1:-1]
+        os.environ[key] = value
+
+
+load_local_env()
 app = create_app()

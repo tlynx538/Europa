@@ -40,6 +40,18 @@ asserted delegation was absent now assert it is approval-gated (see the validati
 The Coordinator still never edits cells or runs code itself. Coding Agent runs always have
 depth 1, so policy keeps them unable to delegate.
 
+## One approval runs the plan
+
+With a live model (anything other than the deterministic demo provider), approving
+`propose_roadmap` authorizes the rest of that plan. The harness then assigns each ready
+task in order. Cell inserts, replacements and runs proceed under that approval; their
+bindings and digests are still recorded. `install_packages` stays a separate approval.
+`ask_owner` is rejected, so the Coordinator does not stop to ask for another reply.
+An owner message cancels runs already in flight in that conversation and starts a
+Coordinator run on the new message; when that run finishes, remaining tasks continue
+unless the message is a stop. The demo provider does not do this, so its acceptance
+journey still approves each assignment, insert and run.
+
 ## Stage 1 — kickoff questionnaire
 
 - **`ask_owner`** (`api/src/agents/tools.py`): `{questions: 1–6 strings of 1–500 characters,

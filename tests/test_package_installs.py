@@ -226,6 +226,36 @@ async def test_environment_creation_failure_is_a_failed_install(manager, journal
     assert record['error'] == 'Project environment could not be prepared: python -m venv exited with 1: simulated'
 
 
+def test_pre_4d_version_8_database_gains_the_harness_tables(tmp_path):
+    """An older experiment also used user_version 8, with different empty agent tables."""
+    root = tmp_path / 'application'
+    notebooks = NotebookStore(tmp_path / 'notebooks')
+    store = ApplicationStore(root, notebooks)
+    store.close()
+    db = sqlite3.connect(root / 'application.sqlite3')
+    for name in ('package_installs', 'agent_steps', 'agent_tool_calls', 'agent_approvals', 'agent_events', 'agent_runs',
+                 'workspace_conversations'):
+        db.execute(f'DROP TABLE IF EXISTS {name}')
+    db.execute('CREATE TABLE agent_runs (id TEXT PRIMARY KEY, state TEXT)')
+    db.execute('CREATE TABLE agent_turns (id TEXT PRIMARY KEY)')
+    db.execute('PRAGMA user_version=8')
+    db.commit()
+    db.close()
+    notebooks.close()
+    reopened = NotebookStore(tmp_path / 'notebooks')
+    migrated = ApplicationStore(root, reopened)
+    try:
+        with migrated.transaction():
+            assert migrated.db.execute('PRAGMA user_version').fetchone()[0] == 8
+            assert migrated.db.execute("SELECT 1 FROM sqlite_master WHERE name='package_installs'").fetchone()
+            assert migrated.db.execute("SELECT 1 FROM sqlite_master WHERE name='agent_steps'").fetchone()
+            assert migrated.db.execute("SELECT 1 FROM sqlite_master WHERE name='agent_turns'").fetchone() is None
+        PackageInstaller(migrated, type('E', (), {'running_installs': None})()).recover()
+    finally:
+        migrated.close()
+        reopened.close()
+
+
 def test_schema_v8_fresh_and_from_v7(tmp_path, journal):
     assert SCHEMA_VERSION == 8
     with journal.transaction():

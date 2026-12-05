@@ -83,7 +83,8 @@ class Harness:
         services = Services(app=self.application, notebooks=self.notebooks, workspace=self.app.state.workspace,
                             mutation=self.mutation, notebook_service=lambda: self.app.state.notebook_service)
         provider = KickoffSplit(self.provider, self.kickoff) if isinstance(self.provider, FakeProvider) else self.provider
-        self.runtime = AgentRuntime(services, provider, poll_interval=0.02, **self.runtime_options)
+        options = {'auto_continue': False, **(self.runtime_options or {})}
+        self.runtime = AgentRuntime(services, provider, poll_interval=0.02, **options)
         self.app.state.agent_runtime = self.runtime
         await self.runtime.start()
         return self

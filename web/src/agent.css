@@ -11,6 +11,7 @@
 .home-message[data-author="user"] { align-self: flex-end; background: var(--tint); }
 .home-message h4 { margin: 0 0 3px; font-size: 11px; font-weight: 500; color: var(--muted); }
 .home-message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.home-message .message-markdown p { white-space: normal; margin: 6px 0; }
 .home-message button { margin-top: 7px; border: 1px solid var(--accent); color: var(--accent); background: var(--surface); }
 .home-composer { display: flex; gap: 8px; align-items: flex-end; padding: 10px 14px; border-top: 1px solid var(--line); }
 .home-composer textarea { flex: 1; min-width: 0; resize: vertical; min-height: 38px; max-height: 30vh; padding: 7px 9px; border: 1px solid var(--line); border-radius: 3px; font: inherit; font-size: 13px; background: var(--surface); }
