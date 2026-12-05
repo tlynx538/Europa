@@ -18,7 +18,8 @@ from pydantic import ValidationError
 
 from application import models as m
 from application.store import ApplicationError
-from agents.context import assemble
+from agents.arguments import normalize_arguments
+from agents.context import _messages, assemble
 from agents.progress import TaskProgress, tracked
 from agents.policy import APPROVAL_TTL_SECONDS, MAX_CONCURRENT_RUNS, MAX_DELEGATION_DEPTH, ROLES, Budget, PolicyDenied, PolicyEngine
 from agents.providers import ProviderError
@@ -215,7 +216,8 @@ class AgentRuntime:
                      tuple(task.get('dependencies') or [])) for task in tasks]
         if current.get('notebook_id') != notebook_id or shape(approved, 'task_id') != shape(current['data']['tasks'], 'id'):
             return None
-        return {'roadmap_id': roadmap_id, 'revision': current['revision'], 'tasks': current['data']['tasks']}
+        return {'roadmap_id': roadmap_id, 'revision': current['revision'], 'project_id': current['project_id'],
+                'tasks': current['data']['tasks']}
 
     @staticmethod
     def _next_ready(grant):
@@ -264,10 +266,14 @@ class AgentRuntime:
                 return
             task = self._next_ready(grant)
             if task is None:
+                await self._recover_blocked(run, grant, conversation)
                 return
             attempt = await asyncio.to_thread(self._attempt, run['notebook_id'], task['id'])
             operation_id = f"plan-continue-{grant['roadmap_id']}-{task['id']}-{attempt}"
             instructions = ' '.join(task.get('acceptance_criteria') or []) or 'Complete the task and meet its acceptance criteria.'
+            note = await asyncio.to_thread(self._owner_note, conversation)
+            if note and note not in instructions:
+                instructions = clip(instructions + "\n\nThe owner's latest instruction overrides conflicting details: " + note, 4000)
             app = self.services.app
 
             def post(ready):
@@ -284,6 +290,67 @@ class AgentRuntime:
                 trigger_message=None, parent=None, before_create=post)
         except Exception:
             log.exception('Could not continue the approved plan after run %s', run.get('id'))
+
+    @staticmethod
+    def _stalled(task):
+        if task.get('status') in {'blocked', 'needs_input'}:
+            return True
+        return task.get('status') == 'in_progress' and bool(task.get('explanation'))
+
+    def _owner_note(self, conversation_id):
+        history = _messages(self.services.app, conversation_id, limit=8, chars=600)
+        for item in reversed(history):
+            if item.get('author') == 'user' and str(item.get('content') or '').strip():
+                return str(item['content']).strip()
+        return ''
+
+    async def _recover_blocked(self, run, grant, conversation):
+        """Ask the Coordinator once to reopen the task a Coding Agent just failed.
+
+        A second failure of the same task is reported and left alone, so a broken
+        stage cannot reopen itself forever.
+        """
+        if run.get('role') != 'coding_agent':
+            return
+        task_id = (run.get('task') or {}).get('task_id')
+        task = next((item for item in grant['tasks'] if item['id'] == task_id and self._stalled(item)), None)
+        if task is None:
+            return
+        attempt = await asyncio.to_thread(self._attempt, run['notebook_id'], task['id'])
+        app = self.services.app
+        if attempt >= 2:
+            def note():
+                app.message_append(conversation, m.MessageCreate(
+                    operation_id='plan-stalled-' + hashlib.sha256(f"{grant['roadmap_id']}:{task['id']}:{attempt}".encode()).hexdigest()[:40],
+                    content=clip(f'Task "{task["title"]}" is still blocked. {task.get("explanation") or "It failed again after being reopened."}', 2000)),
+                    author_role='coordinator')
+            await asyncio.to_thread(note)
+            return
+        operation_id = f"plan-recover-{grant['roadmap_id']}-{task['id']}-{attempt}"
+        payload = {'recover': task['id'], 'roadmap': grant['roadmap_id'], 'attempt': attempt}
+        existing = await asyncio.to_thread(self.store.run_by_operation, operation_id, payload)
+        if existing:
+            return
+        reason = task.get('explanation') or 'the task failed'
+
+        def post():
+            message = app.message_append(conversation, m.MessageCreate(
+                operation_id='plan-recover-note-' + hashlib.sha256(operation_id.encode()).hexdigest()[:40],
+                content=clip(f'Task "{task["title"]}" ({task["id"]}) is blocked: {reason}. Reopen it, or revise the roadmap if the plan should change.', 2000)),
+                author_role='system/tool')
+            return message['id']
+
+        trigger = await asyncio.to_thread(post)
+        created_run, created = await asyncio.to_thread(
+            self.store.create_run, operation_id=operation_id, payload=payload, role='notebook_coordinator',
+            conversation_id=conversation, trigger_message_id=trigger, notebook_id=run['notebook_id'],
+            project_id=grant.get('project_id'), parent_run_id=None, depth=0,
+            task={'recover': task['id'], 'title': task['title'], 'reason': clip(str(reason), 500)},
+            provider=self.provider.name, model=self.provider.model,
+            budget=ROLES['notebook_coordinator'].budget.as_dict(), event={'recover': task['id']})
+        if created:
+            self.wake()
+        return created_run
 
     def _kickoff_scope(self, notebook_id, conversation_id, origin_message_id):
         app = self.services.app
@@ -546,8 +613,12 @@ class AgentRuntime:
                 index, failed_call = i, c
         if failed is None:
             if name == 'install_packages':
-                return ('install_packages is allowed only after a cell this task ran failed with '
-                        'ModuleNotFoundError or ImportError.')
+                if any(c['name'] == 'execute_cell' and c['state'] != 'rejected' for c in calls):
+                    return ('install_packages is allowed once before the first cell runs, or after a cell '
+                            'this task ran failed with ModuleNotFoundError or ImportError.')
+                if any(c['name'] == 'install_packages' and c['state'] != 'rejected' for c in calls):
+                    return 'At most one install_packages proposal is allowed before the first cell runs.'
+                return None
             return None
         after = calls[index + 1:]
         installs = [c for c in after if c['name'] == 'install_packages' and c['state'] != 'rejected']
@@ -616,6 +687,9 @@ class AgentRuntime:
                     + f"\n\nInstructions: {task['instructions']}")
         if (run.get('task') or {}).get('kickoff'):
             return f"Kickoff for a new notebook. Owner's purpose: {run['task']['purpose']}"
+        if (run.get('task') or {}).get('recover'):
+            message = self.services.app.get(run['trigger_message_id'], 'message')
+            return 'A roadmap task needs recovery. ' + message['data']['content']
         message = self.services.app.get(run['trigger_message_id'], 'message')
         text = message['data']['content']
         if message['data'].get('cell_id'):
@@ -749,6 +823,7 @@ class AgentRuntime:
         try:
             raw = json.loads(call['arguments'] or '{}')
             if not isinstance(raw, dict): raise ValueError('arguments must be an object')
+            raw = normalize_arguments(tool.name, raw)
             args = tool.args.model_validate(raw)
         except (ValueError, ValidationError) as exc:
             detail = clip(str(exc), 1500)
@@ -808,7 +883,7 @@ class AgentRuntime:
                           'revision': binding.get('revision', binding.get('roadmap_revision')), 'ttl': self.approval_ttl},
                 event=('approval_requested', {'tool': tool.name, 'title': preview.get('title', tool.name)}))
             return 'wait'
-        if tool.name == 'ask_owner' and self.auto_continue:
+        if tool.name == 'ask_owner' and self.auto_continue and not (run.get('task') or {}).get('kickoff'):
             await self._record(run, lease, step_idx, call, tool.name, 'rejected',
                                {'status': 'policy', 'summary': 'Do not ask the owner to reply. Propose the plan, or continue the '
                                 'tasks under the approved roadmap. A new owner message interrupts the work and is the instruction.'},

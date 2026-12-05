@@ -244,6 +244,42 @@ class WorkspaceMutation:
         finally:
             os.close(handle)
 
+    def place(self, path, data):
+        """Write a new binary file. Not journaled: the text reconcile path cannot read it.
+
+        The link is atomic. A crash before the link leaves only a private temp name,
+        which is removed. A retry after a successful link gets 'already exists'.
+        """
+        if not isinstance(data, (bytes, bytearray)):
+            raise WorkspaceError(400, 'File content must be bytes')
+        if len(data) > 20 * 1024 * 1024:
+            raise WorkspaceError(400, 'File is larger than 20 MB')
+        with self.lock:
+            fd, name = self._parent(path)
+            try:
+                try:
+                    os.stat(name, dir_fd=fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    raise WorkspaceError(409, 'Workspace entry already exists')
+                tmp, _info = self._stage(fd, bytes(data))
+                try:
+                    os.link(tmp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+                    os.fsync(fd)
+                finally:
+                    try:
+                        os.unlink(tmp, dir_fd=fd)
+                    except FileNotFoundError:
+                        pass
+                return {'path': path, 'bytes': len(data)}
+            except OSError as exc:
+                if exc.errno == 17:
+                    raise WorkspaceError(409, 'Workspace entry already exists') from None
+                raise _error(exc) from None
+            finally:
+                os.close(fd)
+
     def save(self, body):
         with self.lock:
             if body['path'].lower().endswith('.ipynb'):

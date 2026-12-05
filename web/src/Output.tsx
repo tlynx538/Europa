@@ -1,12 +1,18 @@
 import { useMemo } from 'react'
-import { previewDocument, rasterData } from './renderSafety'
+import { previewDocument, rasterData, sanitizedFragment } from './renderSafety'
 import { parseControls, WidgetPreview } from './widgetView'
 
 export interface Output { output_type: string; name?: string; text?: string | string[]; traceback?: string[]; data?: Record<string, unknown>; execution_count?: number | null }
 const text = (value: unknown): string => Array.isArray(value) ? value.join('') : typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? ''
 
 function Markup({ value, kind }: { value: string; kind: 'html' | 'svg' }) {
+  const clean = useMemo(() => sanitizedFragment(value), [value])
   const doc = useMemo(() => previewDocument(value), [value])
+  // A plain table (pandas) is clipped inside the fixed iframe. Render that fragment
+  // in the page. Anything with a script, image, or drawing stays in the sandbox.
+  if (kind === 'html' && /<table[\s>]/i.test(clean) && !/<(script|img|svg|iframe)\b/i.test(value)) {
+    return <div className="output-table" dangerouslySetInnerHTML={{ __html: clean }} />
+  }
   return <iframe className={`output-${kind}`} title="Isolated notebook output" sandbox="" referrerPolicy="no-referrer" srcDoc={doc} />
 }
 

@@ -38,7 +38,7 @@ ROLES = {
     # approval-gated proposal; the Coordinator never edits cells or runs code itself.
     'notebook_coordinator': Role(
         'notebook_coordinator', 'coordinator', frozenset({'read:notebook', 'read:roadmap', 'propose:roadmap', 'ask:owner', 'delegate', 'install:packages'}),
-        ('read_notebook', 'read_roadmap', 'read_execution', 'propose_roadmap', 'ask_owner', 'delegate_task', 'install_packages'),
+        ('read_notebook', 'read_roadmap', 'read_execution', 'propose_roadmap', 'ask_owner', 'reopen_task', 'delegate_task', 'install_packages'),
         'notebook'),
     'coding_agent': Role(
         'coding_agent', 'coding_agent', frozenset({'read:notebook', 'edit:notebook', 'execute:notebook', 'install:packages'}),

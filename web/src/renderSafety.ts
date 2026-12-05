@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify'
 
-export function previewDocument(markup: string): string {
-  const clean = DOMPurify.sanitize(markup.slice(0, 4_000_000), {
+export function sanitizedFragment(markup: string): string {
+  return DOMPurify.sanitize(markup.slice(0, 4_000_000), {
     ALLOWED_TAGS: ['div', 'span', 'p', 'br', 'pre', 'code', 'b', 'strong', 'em', 'i', 'ul', 'ol', 'li',
       'h1', 'h2', 'h3', 'h4', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption',
       'svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'title', 'desc'],
@@ -9,6 +9,10 @@ export function previewDocument(markup: string): string {
       'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points', 'fill', 'stroke', 'stroke-width', 'transform', 'xmlns'],
     ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
   })
+}
+
+export function previewDocument(markup: string): string {
+  const clean = sanitizedFragment(markup)
   // A second, opaque-origin boundary plus CSP protects even sanitizer mistakes.
   return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"><style>body{font:14px system-ui;color:#1e293b;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{padding:6px;border:1px solid #cbd5e1}svg{max-width:100%}</style></head><body>${clean}</body></html>`
 }

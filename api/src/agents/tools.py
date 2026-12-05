@@ -351,6 +351,58 @@ async def ask_owner(ctx, args, _binding):
             'data': {'message_id': message['id'], 'questions': count}}
 
 
+class ReopenTaskArgs(Args):
+    task_id: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$', description='The blocked or stalled roadmap task to redo')
+
+
+def _pending_task(task):
+    raw = {key: task[key] for key in m.Task.model_fields if key in task}
+    raw.update(status='pending', accepted=False, explanation=None)
+    return raw
+
+
+async def reopen_task(ctx, args, _binding):
+    """Return a failed task, and the completed stage it depends on, to pending.
+
+    No approval: the owner already approved the plan, and this does not change
+    its titles, criteria, or dependencies. A second coding run is still required
+    to redo the work.
+    """
+    def work():
+        project = _project_for(ctx)
+        record = _notebook_roadmap(ctx, project)
+        if record is None:
+            raise ToolError('No roadmap exists for this notebook', 'conflict')
+        runtime = getattr(ctx.services, 'runtime', None)
+        if runtime is not None and runtime.store.active_child(ctx.notebook_id):
+            raise ToolError('A Coding Agent run is still active; wait until it finishes', 'conflict')
+        by_id = {task['id']: task for task in record['data']['tasks']}
+        target = by_id.get(args.task_id)
+        if target is None:
+            raise ToolError('That task is not in this roadmap', 'conflict')
+        stalled = target['status'] in {'blocked', 'needs_input'} or (
+            target['status'] == 'in_progress' and target.get('explanation'))
+        if not stalled:
+            raise ToolError(f"Task {args.task_id} is {target['status'].replace('_', ' ')}; only a blocked or stalled task can be reopened", 'policy')
+        reset = [dep for dep in target.get('dependencies') or []
+                 if by_id.get(dep, {}).get('status') == 'completed']
+        reset.append(args.task_id)
+        revision = record['revision']
+        for index, task_id in enumerate(reset):
+            updated = m.Task.model_validate(_pending_task(by_id[task_id]))
+            result = ctx.services.app.roadmap_update(record['id'], m.TaskUpdate(
+                operation_id=ctx.operation_id if index == 0 else f'{ctx.operation_id}-{index}',
+                revision=revision, task=updated), True)
+            revision = result['revision']
+            by_id = {task['id']: task for task in result['data']['tasks']}
+        return {'reset': reset, 'revision': revision, 'roadmap_id': record['id']}
+    try:
+        data = await run_sync(work)
+    except NotebookError as exc:
+        raise ToolError(str(exc), 'conflict' if getattr(exc, 'status_code', 0) == 409 else 'error') from None
+    return {'summary': 'Reopened ' + ', '.join(data['reset']), 'data': data}
+
+
 # --------------------------------------------------------------------------- Notebook Coordinator
 
 NEW_KEY_MAX = 40  # '<8-char prefix>-<key>' stays within the 64-character task-ID limit
@@ -805,8 +857,11 @@ REGISTRY = {tool.name: tool for tool in [
           ProposeRoadmapArgs, 'propose:roadmap', propose_roadmap, approval=True, idempotency='operation_id',
           bind=bind_roadmap, preview=preview_roadmap, reconcile=reconcile_roadmap),
     _tool('ask_owner', 'Post 1-6 numbered questions for the owner (marked "Needs your input") when information is missing. '
-          'At most once per run; no approval needed.',
+          'At most once per run; no approval needed. On a live model, only the kickoff run may call this.',
           AskOwnerArgs, 'ask:owner', ask_owner, idempotency='operation_id', per_run=1),
+    _tool('reopen_task', 'Reopen a blocked or stalled roadmap task, and the completed stage it depends on, '
+          'so both return to pending. Does not change the plan and does not need approval.',
+          ReopenTaskArgs, 'propose:roadmap', reopen_task, idempotency='operation_id'),
     _tool('delegate_task', 'Propose assigning one roadmap task whose dependencies are complete to the Coding Agent. '
           'Requires owner approval.',
           DelegateArgs, 'delegate', delegate_task, approval=True, idempotency='operation_id',
