@@ -246,15 +246,19 @@ See [Notebook Coordinator](docs/phase4c-notebook-coordinator.md) and
 
 ## Coding Agent (Phase 4D)
 
-With agents enabled, a notebook created from Home opens with the Coordinator's kickoff
-questions ("Needs your input") and, in a project, a draft roadmap to approve. Each ready
-roadmap task has **Assign to Coding Agent**; the Coordinator may also propose an assignment,
-which needs approval. The Coding Agent proposes cells and runs only after separate owner
-approvals, runs only cells it wrote, executes through the normal receipt path with a
-deterministic execution ID (never re-run after a lost acknowledgement or restart), repairs
-within a bounded rule, and reports output quoted only from the receipt. A task is completed
-automatically, attributed to `coding_agent`, only when a receipt (or, for notes, every edit)
-verifies the work; the owner can reopen it. See
+With agents enabled, a notebook created from Home opens on a draft roadmap to approve.
+Approving that roadmap is the one approval for the work: a live model then carries out the
+remaining tasks without asking for another reply. Cell edits and runs are covered by that
+approval. A package install still needs its own approval. A new owner message interrupts
+the work in progress, and the Coordinator continues from that message. The deterministic
+demo provider keeps the older step-by-step approval journey, including kickoff questions
+and **Assign to Coding Agent**. The Coding Agent runs only cells it wrote, executes through
+the normal receipt path with a deterministic execution ID (never re-run after a lost
+acknowledgement or restart), repairs within a bounded rule, and reports output quoted only
+from the receipt. A task is completed automatically, attributed to `coding_agent`, only when
+a receipt (or, for notes, every edit) verifies the work; the owner can reopen it. Coordinator
+and Coding Agent replies render as Markdown, and a reply tied to a cell also shows that
+cell's figures and, when the cell source defines them, its controls. See
 [Coding Agent](docs/phase4d-coding-agent.md) and [Phase 4D validation](docs/phase4d-validation.md).
 
 ## Packages (Phase 4D)

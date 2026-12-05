@@ -156,6 +156,7 @@ class ApplicationStore:
                         for statement in PACKAGE_SCHEMA:
                             self.db.execute(statement)
                         self.db.execute('PRAGMA user_version=8')
+                    self._align_harness_schema()
                     if self.db.execute("SELECT 1 FROM sqlite_master WHERE name='workspace_operations'").fetchone() is None:
                         raise ApplicationError('Missing workspace journal', 503)
                     for name in ('project_intents', 'project_bindings'):
@@ -196,6 +197,47 @@ class ApplicationStore:
             self.db.execute(statement)
         self.db.execute('PRAGMA user_version=7')
 
+    def _align_harness_schema(self):
+        """A pre-4D experiment also stored user_version 8, without these tables.
+
+        Replace that experiment's agent tables when they hold no runs. A workspace
+        conversation link is kept and becomes the Home thread.
+        """
+        def table(name):
+            return self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+        if table('agent_runs') and not table('agent_steps'):
+            names = [row[0] for row in self.db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'agent_%' ORDER BY name")]
+            preserved = []
+            for name in names:
+                if not re.fullmatch(r'agent_[a-z_]+', name):
+                    raise ApplicationError('Unexpected agent table name', 503)
+                if not self.db.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]:
+                    continue
+                columns = {row[1] for row in self.db.execute(f'PRAGMA table_info("{name}")')}
+                if name != 'agent_conversations' or 'conversation_id' not in columns:
+                    raise ApplicationError('This application database is from an older agent experiment and still '
+                                           'has saved runs. Point EUROPA_APPLICATION_ROOT at a new directory.', 503)
+                for (conversation_id,) in self.db.execute(f'SELECT conversation_id FROM "{name}"'):
+                    kind = self.db.execute('SELECT kind FROM records WHERE id=?', (conversation_id,)).fetchone()
+                    if kind is None or kind[0] != 'conversation':
+                        raise ApplicationError('This application database is from an older agent experiment and still '
+                                               'has saved runs. Point EUROPA_APPLICATION_ROOT at a new directory.', 503)
+                    preserved.append(conversation_id)
+            for name in names:
+                self.db.execute(f'DROP TABLE "{name}"')
+            self._preserved_workspace_conversations = preserved
+        if not table('agent_steps'):
+            for statement in AGENT_SCHEMA:
+                self.db.execute(statement)
+        for conversation_id in getattr(self, '_preserved_workspace_conversations', ()):
+            created = self.db.execute('SELECT created_at FROM records WHERE id=?', (conversation_id,)).fetchone()
+            self.db.execute('INSERT OR IGNORE INTO workspace_conversations VALUES (?,?)', (conversation_id, created[0]))
+        if not table('package_installs'):
+            for statement in PACKAGE_SCHEMA:
+                self.db.execute(statement)
+        self.db.execute('PRAGMA user_version=8')
+
     @contextmanager
     def bookkeeping(self):
         """Agent harness transaction: same locks/BEGIN IMMEDIATE, no catalog rescan."""
@@ -210,7 +252,7 @@ class ApplicationStore:
                     self.db.rollback()
                     raise
         except sqlite3.Error as exc:
-            raise ApplicationError('Agent storage transaction failed', 503) from exc
+            raise ApplicationError(f'Agent storage transaction failed: {exc}', 503) from exc
 
     @contextmanager
     def transaction(self):

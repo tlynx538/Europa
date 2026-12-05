@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { previewDocument, rasterData } from './renderSafety'
+import { parseControls, WidgetPreview } from './widgetView'
 
 export interface Output { output_type: string; name?: string; text?: string | string[]; traceback?: string[]; data?: Record<string, unknown>; execution_count?: number | null }
 const text = (value: unknown): string => Array.isArray(value) ? value.join('') : typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? ''
@@ -30,10 +31,13 @@ function StaticPlot({ value }: { value: unknown }) {
   </svg><figcaption>Static scatter/bar preview. Interactive features and layout are not executed.</figcaption><details><summary>Original plot data</summary><pre>{text(value)}</pre></details></figure>
 }
 
-export function Outputs({ outputs }: { outputs: Output[] }) {
+export function Outputs({ outputs, source }: { outputs: Output[]; source?: string }) {
   return <div className="outputs">{outputs.map((output, index) => {
     if (output.output_type === 'stream' || output.output_type === 'error') return <div className="output-entry" key={index}><div className="output-prompt" /><div className="output-content"><pre className={output.output_type === 'error' ? 'error' : undefined}>{output.output_type === 'error' ? text(output.traceback).replace(/\x1b\[[0-9;]*m/g, '') : text(output.text)}</pre></div></div>
     const data = output.data ?? {}
+    const widget = Object.keys(data).some(mime => mime.includes('widget'))
+    const script = Object.keys(data).some(mime => mime.includes('javascript'))
+    const controls = widget ? parseControls(source ?? '') : []
     let rendered
     if ('text/html' in data || 'image/svg+xml' in data) rendered = <Markup value={text(data['text/html'] ?? data['image/svg+xml'])} kind={'text/html' in data ? 'html' : 'svg'} />
     else if ('image/png' in data || 'image/jpeg' in data) {
@@ -42,8 +46,8 @@ export function Outputs({ outputs }: { outputs: Output[] }) {
       rendered = url ? <img src={url} alt="Notebook raster output" onError={e => { e.currentTarget.alt = 'Invalid raster output'; e.currentTarget.removeAttribute('src') }} /> : <p>Invalid or oversized raster output.</p>
     } else if ('application/vnd.plotly.v1+json' in data) rendered = <StaticPlot value={data['application/vnd.plotly.v1+json']} />
     else if ('application/json' in data) rendered = <pre>{JSON.stringify(data['application/json'], null, 2)}</pre>
-    else if ('text/plain' in data) rendered = <pre>{text(data['text/plain'])}</pre>
-    else rendered = <p>Unsupported output is preserved in the notebook.</p>
-    return <div className="output-entry" key={index}><div className="output-prompt">{output.output_type === 'execute_result' ? `Out [${output.execution_count ?? ' '}]:` : ''}</div><div className="output-content">{rendered}{Object.keys(data).some(m => m.includes('javascript') || m.includes('widget')) && <p>Executable JavaScript/widgets are disabled.</p>}</div></div>
+    else if ('text/plain' in data && !controls.length) rendered = <pre>{text(data['text/plain'])}</pre>
+    else if (!controls.length) rendered = <p>Unsupported output is preserved in the notebook.</p>
+    return <div className="output-entry" key={index}><div className="output-prompt">{output.output_type === 'execute_result' ? `Out [${output.execution_count ?? ' '}]:` : ''}</div><div className="output-content">{rendered}{controls.length > 0 && source && <WidgetPreview source={source} />}{(script || (widget && !controls.length)) && <p>Executable JavaScript/widgets are disabled.</p>}</div></div>
   })}</div>
 }
