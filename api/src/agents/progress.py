@@ -16,9 +16,11 @@ task with that fingerprint and, if the owner (or anyone else) changed it meanwhi
 harness did not start) is never touched.
 
 Verified success reads receipts from the NotebookStore, never only tool-call results:
-- code: every code cell this run wrote has, as its latest run, an applied receipt with
-  status ok whose source hash equals this run's latest edit of the cell (no unexecuted
-  later edit), and the cell still holds that source;
+- code: every non-probe code cell this run wrote has, as its latest run, an applied
+  receipt with status ok whose source hash equals this run's latest edit of the cell
+  (no unexecuted later edit), and the cell still holds that source. An import-only
+  cell that was never run does not block this when another cell in the run ran
+  successfully. A run whose only code cells are diagnostic probes stays in_progress;
 - notes only (Markdown edits, no code): every proposed edit succeeded and the cells exist.
 """
 import hashlib
@@ -27,11 +29,15 @@ import logging
 
 from application import models as m
 from application.store import ApplicationError
-from agents.tools import EDIT_TOOLS, clip, own_cell_hash
+from agents.tools import EDIT_TOOLS, clip, is_probe, own_cell_hash
 from notebooks.store import source_hash
 
 log = logging.getLogger(__name__)
 TRACKED = ('status', 'explanation', 'accepted', 'evidence', 'links')
+CELL_CHANGES = ('insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell')
+# After this many Coding Agent runs in a row that replied but changed no cell, the task is blocked
+# with that reply. A blank reply is not one of these attempts.
+EMPTY_ATTEMPT_LIMIT = 2
 PROPOSED = ('succeeded', 'failed', 'uncertain', 'denied', 'expired', 'cancelled')
 
 
@@ -40,6 +46,12 @@ def fingerprint(task):
     view['evidence'] = [m.Evidence.model_validate(e).model_dump() for e in task.get('evidence') or []]
     view['links'] = m.Links.model_validate(task.get('links') or {}).model_dump()
     return hashlib.sha256(json.dumps(view, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def import_only(source):
+    """True when every code line is an import. A bare import cell is not the task."""
+    lines = [line.strip() for line in (source or '').splitlines() if line.strip() and not line.strip().startswith('#')]
+    return bool(lines) and all(line.startswith('import ') or line.startswith('from ') for line in lines)
 
 
 def tracked(run):
@@ -126,6 +138,21 @@ class TaskProgress:
             return True
         return self.write(run, 'agent-blocked-' + run['id'], change)
 
+    def empty_attempts(self, run):
+        """Consecutive Coding Agent runs on this task, newest first and including `run`, that changed no cell."""
+        with self.app.bookkeeping() as db:
+            rows = db.execute("SELECT id, task FROM agent_runs WHERE role='coding_agent' AND notebook_id=? ORDER BY seq DESC",
+                              (run['notebook_id'],)).fetchall()
+        count = 0
+        for row in rows:
+            task = json.loads(row['task'] or 'null')
+            if not isinstance(task, dict) or task.get('task_id') != run['task']['task_id']:
+                continue
+            if any(call['name'] in CELL_CHANGES and call['state'] == 'succeeded' for call in self.store.tool_calls(row['id'])):
+                break
+            count += 1
+        return count
+
     def reset(self, run, why):
         base = self._baseline(run['id']) or {}
 
@@ -142,20 +169,14 @@ class TaskProgress:
         """A completed run: complete the task on verified success, else record what happened."""
         verified, detail = self.verify(run)
         if verified:
-            evidence = {'summary': clip(detail['summary'], 2000), 'message_id': message['id'],
-                        'execution_receipt_id': detail.get('receipt'), 'cell_ids': detail.get('notes', [])}
-
-            def complete(raw):
-                if raw['status'] != 'in_progress': return False
-                raw['evidence'] = (raw['evidence'] + [evidence])[-32:]
-                raw['links'] = {**raw['links'], 'notebook_id': run['notebook_id'], 'cell_id': detail['cell']}
-                raw.update(status='completed', accepted=True, explanation=None)
-                return True
-            outcome, _ = self.write(run, 'agent-complete-' + run['id'], complete, trusted=True)
-            if outcome in ('written', 'unchanged'):
-                self.activity(run, message, detail)
-            return outcome
+            return self._complete(run, message, detail)
         if not detail.get('applied'):
+            text = (report or '').split('\n\nExecution record:', 1)[0].strip()
+            if not text or text == '(No reply was produced.)':
+                return self.blocked(run, 'no response was returned. A response is required.')[0]
+            empty = self.empty_attempts(run)
+            if empty >= EMPTY_ATTEMPT_LIMIT:
+                return self.blocked(run, text)[0]
             return self.reset(run, 'nothing was applied')[0]
         summary = clip(f'Coding Agent report (not verified: {detail["reason"]}): {report}', 1900)
 
@@ -166,6 +187,31 @@ class TaskProgress:
             raw['explanation'] = clip(f'Coding Agent finished without verified success: {detail["reason"]}', 2000)
             return True
         return self.write(run, 'agent-unverified-' + run['id'], unverified)[0]
+
+    def complete_if_verified(self, run):
+        """Complete an in-progress task when this finished run now verifies. No change otherwise."""
+        if run.get('state') != 'completed':
+            return False
+        verified, detail = self.verify(run)
+        if not verified:
+            return False
+        message_id = (run.get('result') or {}).get('message_id')
+        return self._complete(run, {'id': message_id}, detail) in ('written', 'unchanged')
+
+    def _complete(self, run, message, detail):
+        evidence = {'summary': clip(detail['summary'], 2000), 'message_id': message['id'],
+                    'execution_receipt_id': detail.get('receipt'), 'cell_ids': detail.get('notes', [])}
+
+        def complete(raw):
+            if raw['status'] != 'in_progress': return False
+            raw['evidence'] = (raw['evidence'] + [evidence])[-32:]
+            raw['links'] = {**raw['links'], 'notebook_id': run['notebook_id'], 'cell_id': detail['cell']}
+            raw.update(status='completed', accepted=True, explanation=None)
+            return True
+        outcome, _ = self.write(run, 'agent-complete-' + run['id'], complete, trusted=True)
+        if outcome in ('written', 'unchanged'):
+            self.activity(run, message, detail)
+        return outcome
 
     def activity(self, run, message, detail):
         body = m.ActivityCreate(operation_id='agent-complete-activity-' + run['id'], project_id=run['project_id'],
@@ -200,12 +246,23 @@ class TaskProgress:
             cell = cells.get(target(call))
             return cell is None or cell['cell_type'] != 'markdown'
         code_cells = list(dict.fromkeys(target(c) for c in applied if code(c)))
+
+        def edited_source(cell):
+            edits = [c for c in applied if code(c) and target(c) == cell]
+            return ((edits[-1].get('arguments') or {}).get('source') or '') if edits else ''
+
+        work_cells = [cell for cell in code_cells if not is_probe(edited_source(cell))]
+        if code_cells and not work_cells:
+            return False, {'applied': True, 'reason': 'only a diagnostic probe ran; the task stays in progress for the owner to accept'}
+        code_cells = work_cells
         if code_cells:
             receipt, primary = None, None
             for cell in code_cells:
                 owned = own_cell_hash(calls, cell)
                 runs = [c for c in calls if c['name'] == 'execute_cell' and c['state'] == 'succeeded' and c['arguments'].get('cell_id') == cell]
                 if owned is None or not runs:
+                    if import_only(edited_source(cell)):
+                        continue
                     return False, {'applied': True, 'reason': f'cell {cell} was written but never ran successfully'}
                 try:
                     found = notebooks.execution(run['notebook_id'], runs[-1]['id'])
@@ -220,6 +277,8 @@ class TaskProgress:
                     return False, {'applied': True, 'reason': f'cell {cell} changed after the Coding Agent ran it'}
                 if receipt is None or runs[-1]['created_at'] >= receipt[1]:
                     receipt, primary = (found['execution_id'], runs[-1]['created_at']), cell
+            if receipt is None:
+                return False, {'applied': True, 'reason': 'only import cells were written and none ran'}
             return True, {'applied': True, 'receipt': receipt[0], 'cell': primary,
                           'summary': f'verified by receipt {receipt[0][:8]} (applied, status ok)'}
         proposed = [c for c in edits if c['state'] in PROPOSED and (c['result'] or {}).get('reason') != 'stale_revision']

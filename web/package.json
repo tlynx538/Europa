@@ -10,6 +10,7 @@
     "test:browser": "npm run build && playwright test"
   },
   "dependencies": {
+    "@assistant-ui/react": "^0.15.40",
     "@codemirror/lang-python": "^6.2.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.43.15",

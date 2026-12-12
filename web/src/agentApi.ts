@@ -6,7 +6,7 @@ export interface AgentStatus { enabled: boolean; provider: string | null; model:
 export interface ApprovalPreview { title?: string; actions?: string[]; purpose?: string; [key: string]: unknown }
 /** Roadmap preview fields from propose_roadmap. Values arrive as untrusted JSON; render them only through roadmapPreview(). */
 export interface RoadmapPreviewTask { title: string; depends_on: string[]; acceptance_criteria: string[]; status: string | null }
-export interface RoadmapPreview { objective: string | null; rationale: string | null; tasks: RoadmapPreviewTask[]; removed: string[]; revision: number | null }
+export interface RoadmapPreview { objective: string | null; rationale: string | null; tasks: RoadmapPreviewTask[]; removed: string[]; revision: number | null; packages: string[] }
 const text = (value: unknown) => typeof value === 'string' && value.trim() ? value : null
 const texts = (value: unknown) => Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
 /** Validated roadmap preview, or null when the preview is not a roadmap. Unknown fields are ignored. */
@@ -19,7 +19,7 @@ export function roadmapPreview(preview: ApprovalPreview): RoadmapPreview | null 
     return title ? [{ title, depends_on: texts(item.depends_on), acceptance_criteria: texts(item.acceptance_criteria), status: text(item.status) }] : []
   })
   const revision = typeof preview.roadmap_revision === 'number' && Number.isInteger(preview.roadmap_revision) ? preview.roadmap_revision : null
-  return { objective: text(preview.objective), rationale: text(preview.rationale), tasks, removed: texts(preview.removed_task_ids), revision }
+  return { objective: text(preview.objective), rationale: text(preview.rationale), tasks, removed: texts(preview.removed_task_ids), revision, packages: texts(preview.packages) }
 }
 export interface ApprovalView { id: string; tool: string; state: 'pending' | 'approved' | 'denied' | 'expired' | 'invalidated'; digest: string; preview: ApprovalPreview; expires_at: number; created_at?: number; decided_at?: number | null; reason?: string | null }
 export interface ToolCallView { id: string; name: string; state: string; summary: string | null; status: string | null; links: Record<string, string | number | null> | null; data: { notebook_id?: string; notebook_path?: string; project_id?: string; [key: string]: unknown } | null }
@@ -90,8 +90,9 @@ export const postHomeMessage = (conversation: string, content: string) =>
   persistAndSend<RecordData<Message>>(scopes.message(conversation), `/conversations/${encodeURIComponent(conversation)}/messages`, { content })
 export const startRun = (conversation: string, message: string) =>
   persistAndSend<RunView>(scopes.run(conversation), '/agent/runs', { conversation_id: conversation, message_id: message })
-export const decide = (approval: ApprovalView, decision: 'approve' | 'deny' | 'repropose') =>
-  persistAndSend<Decision>(scopes.decision(approval.id), `/agent/approvals/${encodeURIComponent(approval.id)}`, { decision, digest: approval.digest })
+export const decide = (approval: ApprovalView, decision: 'approve' | 'deny' | 'repropose', changes = '') =>
+  persistAndSend<Decision>(scopes.decision(approval.id), `/agent/approvals/${encodeURIComponent(approval.id)}`,
+    { decision, digest: approval.digest, ...(changes.trim() ? { changes: changes.trim() } : {}) })
 export const cancelRun = (run: string) =>
   persistAndSend<RunView>(scopes.cancel(run), `/agent/runs/${encodeURIComponent(run)}/cancel`, {})
 /** Owner assignment of one roadmap task to the Coding Agent (Phase 4D). */

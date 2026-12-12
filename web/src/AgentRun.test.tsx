@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { AgentRunPanel, ApprovalCard, pollDelay, useAgentRuns } from './AgentRun'
+import { AgentRunPanel, ApprovalCard, activityLine, linkedCell, pollDelay, useAgentRuns } from './AgentRun'
 import { pendingKey, type ApprovalView, type RunView } from './agentApi'
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.unstubAllGlobals(); vi.restoreAllMocks(); vi.useRealTimers() })
@@ -90,6 +90,47 @@ it('opens an active run with a Stop control that explains its limits and sends a
   fireEvent.click(screen.getByRole('button', { name: 'Stop agent' }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]).toEqual({ url: '/api/agent/runs/r1/cancel', body: { operation_id: expect.any(String) } })
+})
+
+it('keeps a quiet notebook run to a status line and a closed work log', () => {
+  const view = render(<AgentRunPanel quiet run={run({ state: 'running', finished_at: null, tool_calls: [{ id: 't', name: 'execute_cell', state: 'executing', summary: 'Running', status: null, links: { cell_id: 'c1' }, data: null }] })} />)
+  expect(view.container.querySelector('.agent-run')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Stop agent' })).toBeNull()
+  const worked = view.container.querySelector('details.agent-worked') as HTMLDetailsElement
+  expect(worked.open).toBe(false)
+  expect(activityLine([run({ state: 'running', finished_at: null, tool_calls: [{ id: 't', name: 'execute_cell', state: 'executing', summary: null, status: null, links: null, data: null }] })])).toBe('Running a cell')
+})
+
+it('sends a change note with the decision and does not send one when the note is empty', async () => {
+  const sent: Record<string, unknown>[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    sent.push(JSON.parse(init!.body as string))
+    return new Response(JSON.stringify({ id: 'a1', run_id: 'r1', state: 'denied', decided_at: 1 }))
+  }))
+  const plan = { ...approval, tool: 'propose_roadmap', preview: { title: 'Create roadmap', objective: 'Load the named file', tasks: [{ title: 'Load it', depends_on: [], acceptance_criteria: ['prints'], status: 'pending' }], packages: ['pandas'], rationale: 'owner named it' } }
+  const view = render(<ApprovalCard approval={plan} />)
+  expect(screen.getByText('Libraries: pandas')).toBeTruthy()
+  fireEvent.change(screen.getByPlaceholderText('Leave empty to approve this plan'), { target: { value: 'Add a plot' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ decision: 'approve', changes: 'Add a plot', digest: approval.digest })
+  view.unmount()
+  sent.length = 0
+  render(<ApprovalCard approval={plan} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0].changes).toBeUndefined()
+})
+
+it('scrolls a linked cell into view', () => {
+  const cell = document.createElement('div')
+  cell.id = 'cell-c1'
+  cell.scrollIntoView = vi.fn()
+  document.body.append(cell)
+  const id = linkedCell([run({ tool_calls: [{ id: 't', name: 'execute_cell', state: 'succeeded', summary: null, status: 'ok', links: { cell_id: 'c1' }, data: null }] })])
+  document.getElementById(`cell-${id}`)?.scrollIntoView({ block: 'nearest' })
+  expect(cell.scrollIntoView).toHaveBeenCalled()
+  cell.remove()
 })
 
 it('shows a pending approval card inside a waiting run', () => {

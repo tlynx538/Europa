@@ -145,9 +145,10 @@ class Harness:
     def pending_approval(self, run_id):
         return next(a for a in self.runtime.store.approvals(run_id) if a['state'] == 'pending')
 
-    async def approve(self, run_id, decision='approve', operation=None):
+    async def approve(self, run_id, decision='approve', operation=None, changes=''):
         approval = self.pending_approval(run_id)
-        await self.runtime.decide(approval['id'], operation_id=operation or op(), decision=decision, digest_value=approval['digest'])
+        await self.runtime.decide(approval['id'], operation_id=operation or op(), decision=decision,
+                                  digest_value=approval['digest'], changes=changes)
         return approval
 
     def messages(self, conversation):

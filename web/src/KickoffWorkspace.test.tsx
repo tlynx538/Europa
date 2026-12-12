@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Workspace } from './Workspace'
 import { consumeKickoffFocus, kickoffFocusPending, openQuestion, requestKickoffFocus } from './kickoffFocus'
 import type { Message, RecordData } from './applicationApi'
@@ -53,7 +53,8 @@ it('marks Coordinator questions with a Needs your input badge, keeps user render
   const card = await screen.findByRole('region', { name: 'Approval: Create roadmap' })
   const question = document.getElementById('message-asked')!
   expect(question.dataset.author).toBe('coordinator')
-  expect(question.querySelector('.needs-input-badge')?.textContent).toBe('Needs your input')
+  expect(question.dataset.needsInput).toBe('true')
+  expect(question.querySelector('.needs-input-badge')).toBeNull()
   expect(question.querySelector('strong')?.textContent).toBe('coordinator')
   const rendered = question.querySelector('.message-markdown')
   expect(rendered?.querySelectorAll('li')).toHaveLength(3)
@@ -69,6 +70,27 @@ it('marks Coordinator questions with a Needs your input badge, keeps user render
   expect(mine.querySelector('strong')?.textContent).toBe('user · Needs input')
   expect(mine.querySelector('.needs-input-badge')).toBeNull()
   expect(document.getElementById('message-origin')!.querySelector('.needs-input-badge')).toBeNull()
+})
+
+it('uploads a file under an open coordinator question and does not replace an existing name in the request', async () => {
+  const calls: { url: string; method: string }[] = []
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method ?? 'GET' })
+    const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+    if (url === '/api/agent/status') return reply({ enabled: true, provider: 'demo', model: null, reason: null })
+    if (url === '/api/notebooks/first/conversation') return reply({ id: 'canonical', notebook_id: 'first', revision: 1, data: { title: 'Notebook conversation' } })
+    if (url.startsWith('/api/conversations/canonical/messages')) return reply({ items: [origin, asked], next_cursor: null })
+    if (url.startsWith('/api/agent/runs?')) return reply({ items: [] })
+    if (init?.method === 'PUT') return reply({ path: 'Churn/telco.csv', name: 'telco.csv', size: 3 }, 201)
+    return reply({ items: [], next_cursor: null })
+  }))
+  view()
+  const input = await screen.findByLabelText(/Upload a file to this notebook's folder/) as HTMLInputElement
+  expect(document.getElementById('message-asked')?.contains(input)).toBe(true)
+  expect(document.getElementById('message-origin')?.querySelector('input[type="file"]')).toBeNull()
+  fireEvent.change(input, { target: { files: [new File(['a,b'], 'telco.csv', { type: 'text/csv' })] } })
+  expect(await screen.findByText('Saved telco.csv in the notebook folder. Reply with its name.')).toBeTruthy()
+  expect(calls).toContainEqual({ url: '/api/workspace/notebooks/first/files/telco.csv', method: 'PUT' })
 })
 
 it('uses the answer placeholder only while the newest question is unanswered', async () => {

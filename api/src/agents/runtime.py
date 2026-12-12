@@ -24,12 +24,51 @@ from agents.policy import APPROVAL_TTL_SECONDS, MAX_CONCURRENT_RUNS, MAX_DELEGAT
 from agents.providers import ProviderError
 from agents.schema import TERMINAL_RUN_STATES
 from agents.store import AgentStore, LostOwnership
-from agents.tools import REGISTRY, ToolContext, ToolError, ToolUncertain, _notebook_roadmap, _project_for, clip, digest, output_text, receipt_view
+from agents.tools import REGISTRY, ToolContext, ToolError, ToolUncertain, _notebook_roadmap, _project_for, clip, digest, is_probe, output_text, receipt_view
 
 log = logging.getLogger(__name__)
 CELL_TOOLS = ('insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell')
-# Covered by the single roadmap approval. install_packages stays a separate approval.
+# Covered by the single roadmap approval. Packages on that approval are covered separately.
 PLAN_COVERED = frozenset({*CELL_TOOLS, 'delegate_task'})
+QUESTION_ROUND_LIMIT = 6
+# A Coding Agent turn with text and no tool call on an assigned task, before any cell was changed,
+# is sent back once: the model announced work it did not do.
+NUDGE = ('You replied without calling a tool, so nothing was written and the task is not done. '
+         'Call the tool now: insert_code_cell (or replace_cell_source), then execute_cell. '
+         'If you cannot do this task, reply with one sentence that says why.')
+# An empty provider reply is not an attempt and does not finish the run.
+EMPTY_REPLY = ('Your reply was empty. A response is required. '
+               'Look at this task once, then call insert_code_cell or replace_cell_source and execute_cell. '
+               'If you cannot, reply with one sentence that says why.')
+# A coordinator turn that says it is drafting a roadmap, without calling propose_roadmap,
+# saves nothing and never assigns the Coding Agent. Send it back once.
+PLAN_NUDGE = ('You described a roadmap without calling propose_roadmap, so no plan was saved '
+              'and the Coding Agent was not assigned. Call propose_roadmap now.')
+_PLAN_CLAIM = re.compile(
+    r'\b(?:draft(?:ing)?|propos(?:e|ing|ed)|creat(?:e|ing))\b[\s\S]{0,80}\broadmap\b',
+    re.IGNORECASE)
+_DISCOVERY = re.compile(r'\b(?:os\.(?:listdir|getcwd|walk|scandir)|glob\.glob|Path\.cwd)\s*\(')
+_SUBSTITUTE = re.compile(r'\b(?:fetch_openml|load_boston|sklearn\.datasets)\b')
+_MISSING_FILE = re.compile(r'file not found|no txt dataset|dataset not found|no dataset file', re.IGNORECASE)
+
+
+def _distribution(spec):
+    return re.split(r'[<>=!~;\s\[]', (spec or '').strip(), maxsplit=1)[0]
+
+
+def _forbidden_cell(tool_name, source):
+    """Coding-agent cells must not hunt for a dataset, probe the kernel, or download a substitute."""
+    if tool_name != 'insert_markdown_cell' and is_probe(source):
+        return ('Do not insert a diagnostic probe (globals, dir(), or a package check). '
+                'Write the analysis cell for this task.')
+    if tool_name != 'insert_markdown_cell' and _DISCOVERY.search(source or ''):
+        return ('Do not search the filesystem or print the working directory. '
+                'The owner names the dataset file; load it with a relative path.')
+    if _SUBSTITUTE.search(source or ''):
+        return 'Do not download or assume a dataset. Use only the file the owner named.'
+    if tool_name == 'insert_markdown_cell' and _MISSING_FILE.search(source or ''):
+        return 'Do not write a missing-file note. Ask which file in the notebook folder to use.'
+    return None
 STOP_REQUEST = re.compile(r"^\s*(stop|cancel|halt|pause)\b|^\s*don'?t continue\b|^\s*do not continue\b", re.IGNORECASE)
 STALE_REASON = 'stale_revision'
 STALE_SUMMARY = 'The notebook changed since this was proposed. Re-read it and propose again.'
@@ -54,6 +93,8 @@ class Services:
 def _model_content(result):
     body = {'status': result.get('status', 'ok'), 'summary': result.get('summary', '')}
     if 'data' in result: body['data'] = result['data']
+    if result.get('reason'): body['reason'] = result['reason']
+    if result.get('changes'): body['changes'] = result['changes']
     return clip(json.dumps(body, ensure_ascii=False, default=str), 8000)
 
 
@@ -215,13 +256,38 @@ class AgentRuntime:
                      tuple(task.get('dependencies') or [])) for task in tasks]
         if current.get('notebook_id') != notebook_id or shape(approved, 'task_id') != shape(current['data']['tasks'], 'id'):
             return None
-        return {'roadmap_id': roadmap_id, 'revision': current['revision'], 'tasks': current['data']['tasks']}
+        return {'roadmap_id': roadmap_id, 'revision': current['revision'], 'tasks': current['data']['tasks'],
+                'packages': list(data.get('packages') or [])}
+
+    def _question_rounds(self, conversation_id):
+        items = self.services.app.listing('message', parent=conversation_id, limit=100)['items']
+        return sum(1 for item in items if item['data'].get('state') == 'needs_input')
+
+    def _install_covered(self, notebook_id, specs):
+        """True when every requested package was named on the approved roadmap."""
+        grant = self._plan_grant(notebook_id)
+        allowed = {_distribution(name) for name in (grant or {}).get('packages') or [] if _distribution(name)}
+        if not allowed:
+            return False
+        return all(_distribution(spec) in allowed for spec in specs)
 
     @staticmethod
     def _next_ready(grant):
         tasks = {task['id']: task for task in grant['tasks']}
         for task in grant['tasks']:
             if task['status'] != 'pending':
+                continue
+            if any(tasks.get(dependency, {}).get('status') != 'completed' for dependency in task['dependencies']):
+                continue
+            return task
+        return None
+
+    @staticmethod
+    def _blocked_ready(grant):
+        """A blocked task whose dependencies are done. The plan retries it once."""
+        tasks = {task['id']: task for task in grant['tasks']}
+        for task in grant['tasks']:
+            if task['status'] != 'blocked':
                 continue
             if any(tasks.get(dependency, {}).get('status') != 'completed' for dependency in task['dependencies']):
                 continue
@@ -237,6 +303,37 @@ class AgentRuntime:
             if isinstance(task, dict) and task.get('task_id') == task_id:
                 count += 1
         return count
+
+    def _coding_run(self, notebook_id, task_id):
+        with self.services.app.bookkeeping() as db:
+            rows = db.execute("SELECT id, task FROM agent_runs WHERE role='coding_agent' AND notebook_id=? ORDER BY seq DESC",
+                              (notebook_id,)).fetchall()
+        for row in rows:
+            task = json.loads(row['task'] or 'null')
+            if isinstance(task, dict) and task.get('task_id') == task_id:
+                return self.store.get_run(row['id'])
+        return None
+
+    def _already_retried(self, notebook_id, task_id):
+        """True when the latest coding run for this task was already the plan's retry."""
+        run = self._coding_run(notebook_id, task_id)
+        return bool(run) and 'Previous failure:' in ((run.get('task') or {}).get('instructions') or '')
+
+    def _settle_open_tasks(self, notebook_id):
+        """Complete an in-progress task whose last coding run now verifies, so the next task can start."""
+        grant = self._plan_grant(notebook_id)
+        if not grant:
+            return
+        for task in grant['tasks']:
+            if task['status'] != 'in_progress':
+                continue
+            run = self._coding_run(notebook_id, task['id'])
+            if not run or run['state'] != 'completed':
+                continue
+            try:
+                self.progress.complete_if_verified(run)
+            except Exception:
+                log.exception('Could not complete task %s from its last run', task['id'])
 
     async def _continue_plan(self, run):
         """Start the next ready task under an approved roadmap. Never raises into the caller."""
@@ -257,6 +354,7 @@ class AgentRuntime:
             if STOP_REQUEST.search(text or ''):
                 return
         try:
+            await asyncio.to_thread(self._settle_open_tasks, run['notebook_id'])
             grant = await asyncio.to_thread(self._plan_grant, run['notebook_id'])
             if not grant:
                 return
@@ -264,10 +362,17 @@ class AgentRuntime:
                 return
             task = self._next_ready(grant)
             if task is None:
-                return
+                task = self._blocked_ready(grant)
+                if task is None or await asyncio.to_thread(self._already_retried, run['notebook_id'], task['id']):
+                    return
             attempt = await asyncio.to_thread(self._attempt, run['notebook_id'], task['id'])
             operation_id = f"plan-continue-{grant['roadmap_id']}-{task['id']}-{attempt}"
             instructions = ' '.join(task.get('acceptance_criteria') or []) or 'Complete the task and meet its acceptance criteria.'
+            if task['status'] == 'blocked':
+                failure = (task.get('explanation') or 'the last attempt failed').strip()
+                instructions += (f' Previous failure: {failure} Retry that failure. '
+                                 'Look at this task once: read one relevant cell, then write and run the analysis. '
+                                 'Return a response.')
             app = self.services.app
 
             def post(ready):
@@ -338,11 +443,11 @@ class AgentRuntime:
                     log.exception('Could not record kickoff failure')
             return None
 
-    async def decide(self, approval_id, *, operation_id, decision, digest_value):
+    async def decide(self, approval_id, *, operation_id, decision, digest_value, changes=''):
         if decision == 'repropose':
             await asyncio.to_thread(self._require_stale, approval_id)
         approval, changed = await asyncio.to_thread(self.store.decide, approval_id, operation_id=operation_id,
-                                                    decision=decision, digest_value=digest_value)
+                                                    decision=decision, digest_value=digest_value, changes=changes)
         if changed: self.wake()
         return approval
 
@@ -579,6 +684,25 @@ class AgentRuntime:
         return (f'Cell {failed} failed when run. The next action must be {step}, or an insert_markdown_cell note '
                 'explaining the failure.')
 
+    async def _missing_specs(self, binding):
+        """Specs that are not already installed, or None when the environment could not be listed.
+
+        None leaves the proposal unchanged. An empty list means every requested package is present.
+        """
+        installer = (getattr(self.services, 'packages', None) or (lambda: None))()
+        listed = getattr(installer, 'installed', None)
+        specs = list(binding.get('specs') or [])
+        if installer is None or listed is None or not specs:
+            return None
+        try:
+            present = await listed(binding['env_id'])
+        except Exception:
+            return None
+        from packaging.utils import canonicalize_name
+        names = {canonicalize_name(item['name']) for item in present or []
+                 if isinstance(item, dict) and item.get('name')}
+        return [spec for spec in specs if canonicalize_name(_distribution(spec)) not in names]
+
     @staticmethod
     def _same_install(calls, binding):
         key = (binding['env_id'], sorted(binding['specs']))
@@ -604,9 +728,9 @@ class AgentRuntime:
             return 'Execution record: the receipt could not be read; no output is claimed.', None, None
         view = receipt_view(receipt)
         if receipt['state'] != 'applied':
-            return f"Execution record: receipt {execution[:8]} is {receipt['state']}; no output is claimed.", execution, receipt['cell_id']
+            return f"Execution record: receipt {execution} is {receipt['state']}; no output is claimed.", execution, receipt['cell_id']
         output = output_text((receipt.get('result') or {}).get('outputs'), 1500) or '(no output)'
-        return (f"Execution record: receipt {execution[:8]} applied, status {view['status']}.\nObserved output:\n{output}",
+        return (f"Execution record: receipt {execution} applied, status {view['status']}.\nObserved output:\n{output}",
                 execution, receipt['cell_id'])
 
     def _trigger_text(self, run):
@@ -627,7 +751,8 @@ class AgentRuntime:
         messages = []
         for step in steps:
             if step['kind'] == 'user':
-                messages += [{'role': 'system', 'content': step['system']}, {'role': 'user', 'content': step['content']}]
+                if 'system' in step: messages.append({'role': 'system', 'content': step['system']})
+                messages.append({'role': 'user', 'content': step['content']})
             elif step['kind'] == 'assistant':
                 messages.append({'role': 'assistant', 'content': step['content'], 'tool_calls': step['tool_calls']})
             else:
@@ -640,6 +765,8 @@ class AgentRuntime:
         specs = [tool.spec() for tool in self.policy.tools_for(run['role'])]
         steps = await asyncio.to_thread(self.store.steps, run['id'])
         if not steps:
+            if run['role'] == 'notebook_coordinator':
+                await asyncio.to_thread(self._settle_open_tasks, run.get('notebook_id'))
             system, user, provenance = await asyncio.to_thread(
                 assemble, self.services, run, await asyncio.to_thread(self._trigger_text, run), budget_chars=budget.context_chars)
             await asyncio.to_thread(self.store.add_step, run['id'], lease, 'user',
@@ -685,8 +812,35 @@ class AgentRuntime:
             await asyncio.to_thread(self.store.add_step, run['id'], lease, 'assistant', {'content': content, 'tool_calls': calls},
                                     usage=snapshot(), event=note)
             if not calls:
+                if not content.strip():
+                    asked = sum(1 for step in steps if step['kind'] == 'user' and step.get('empty_reply'))
+                    if asked < 2:
+                        await asyncio.to_thread(self.store.add_step, run['id'], lease, 'user',
+                                                {'content': EMPTY_REPLY, 'empty_reply': True},
+                                                event=('reply_required', {}))
+                        continue
+                elif await asyncio.to_thread(self._needs_nudge, run, steps, content):
+                    nudge = PLAN_NUDGE if run['role'] == 'notebook_coordinator' else NUDGE
+                    await asyncio.to_thread(self.store.add_step, run['id'], lease, 'user', {'content': nudge, 'nudge': True},
+                                            event=('agent_nudged', {}))
+                    continue
                 await self._complete(run, lease, content, snapshot())
                 return
+
+    def _needs_nudge(self, run, steps, content=''):
+        """True once per run when the model announced work it did not do."""
+        if any(step['kind'] == 'user' and step.get('nudge') for step in steps):
+            return False
+        if run['role'] == 'coding_agent' and (run.get('task') or {}).get('task_id'):
+            # A run that proposed a cell change (even one denied or refused) is reporting, not stalling.
+            return not any(call['name'] in CELL_TOOLS for call in self.store.tool_calls(run['id']))
+        if run['role'] == 'notebook_coordinator' and not (run.get('task') or {}).get('kickoff'):
+            if self._plan_grant(run.get('notebook_id')) is not None:
+                return False
+            if not _PLAN_CLAIM.search(content or ''):
+                return False
+            return not any(call['name'] == 'propose_roadmap' for call in self.store.tool_calls(run['id']))
+        return False
 
     async def _stop_if_cancelled(self, run, lease, snapshot):
         if not await asyncio.to_thread(self.store.cancel_requested, run['id']):
@@ -694,7 +848,7 @@ class AgentRuntime:
         await asyncio.to_thread(self.store.finish, run['id'], lease, 'cancelled', usage=snapshot(),
             event=('run_cancelled', {'note': 'Stopped before further agent work. Committed edits or executions are not undone.'}))
         await self._settle(run, 'cancelled')
-        await self._continue_plan({**run, 'state': 'cancelled'})
+        # Stop pauses the approved plan: the next task starts only after a new owner message.
         return True
 
     async def _record(self, run, lease, step_idx, call, name, state, result, **extra):
@@ -721,6 +875,10 @@ class AgentRuntime:
                 if (existing['result'] or {}).get('reason') == STALE_REASON:
                     # Owner chose Re-propose on a stale card: a conflict to react to, not a refusal.
                     result = {'status': 'conflict', 'summary': STALE_SUMMARY, 'reason': STALE_REASON}
+                elif (existing['result'] or {}).get('reason') == 'change_note':
+                    note = (existing['result'] or {}).get('changes') or ''
+                    result = {'status': 'denied', 'reason': 'change_note', 'changes': note,
+                              'summary': f'The owner did not approve this. They asked for this change: {note}. Nothing was saved. Propose again.'}
                 await asyncio.to_thread(self.store.set_call, existing['id'], run['id'], lease, state=state, result=result,
                                         event=('tool_result', {'tool': existing['name'], **_public(result)}))
                 await asyncio.to_thread(self.store.add_step, run['id'], lease, 'tool', {'tool_call_id': call['id'], 'content': _model_content(result)})
@@ -770,7 +928,11 @@ class AgentRuntime:
                                    version=tool.version, arguments=arguments)
                 return 'done'
             if run['role'] == 'coding_agent':
-                reason = await asyncio.to_thread(self._repair_violation, run['id'], tool.name, args, run.get('notebook_id'))
+                # Packages named on the approved roadmap install under that approval, before analysis.
+                named = tool.name == 'install_packages' and await asyncio.to_thread(
+                    self._install_covered, run.get('notebook_id'), arguments.get('specs') or [])
+                reason = None if named else await asyncio.to_thread(
+                    self._repair_violation, run['id'], tool.name, args, run.get('notebook_id'))
                 if reason:
                     await self._record(run, lease, step_idx, call, tool.name, 'rejected', {'status': 'policy', 'summary': reason},
                                        version=tool.version, arguments=arguments)
@@ -781,15 +943,37 @@ class AgentRuntime:
                 await self._record(run, lease, step_idx, call, tool.name, 'rejected', {'status': exc.kind, 'summary': str(exc)},
                                    version=tool.version, arguments=arguments)
                 return 'done'
+            if run['role'] == 'coding_agent' and tool.name in {'insert_code_cell', 'insert_markdown_cell', 'replace_cell_source'}:
+                reason = _forbidden_cell(tool.name, getattr(args, 'source', '') or '')
+                if reason:
+                    await self._record(run, lease, step_idx, call, tool.name, 'rejected', {'status': 'policy', 'summary': reason},
+                                       version=tool.version, arguments=arguments)
+                    return 'done'
             if tool.name == 'install_packages':
+                missing = await self._missing_specs(binding)
+                if missing is not None:
+                    if not missing:
+                        await self._record(run, lease, step_idx, call, tool.name, 'rejected',
+                                           {'status': 'policy', 'summary': 'These packages are already installed; nothing was installed again.'},
+                                           version=tool.version, arguments=arguments)
+                        return 'done'
+                    binding = {**binding, 'specs': missing}
                 if self._same_install(await asyncio.to_thread(self.store.tool_calls, run['id']), binding):
                     await self._record(run, lease, step_idx, call, tool.name, 'rejected',
                                        {'status': 'policy', 'summary': 'This install (same environment and packages) was already '
                                         'proposed in this run; it is not proposed again.'},
                                        version=tool.version, arguments=arguments)
                     return 'done'
+                if await asyncio.to_thread(self._install_covered, run.get('notebook_id'), binding.get('specs') or []):
+                    preview = tool.preview(ctx, args, binding)
+                    value = digest(tool, arguments, binding, run['id'])
+                    row = await asyncio.to_thread(self.store.add_tool_call, run['id'], lease, step_idx=step_idx, provider_call_id=call['id'],
+                        name=tool.name, version=tool.version, arguments=arguments, binding=binding, digest_value=value,
+                        state='executing', identity=identity, event=('plan_covered', {'tool': tool.name}))
+                    await self._execute(run, lease, tool, row, usage, started=False)
+                    return 'supervised'
                 if run['role'] == 'coding_agent':
-                    usage['repairs'] += 1  # An install proposal counts against the repair budget.
+                    usage['repairs'] += 1  # An install that is not on the approved list counts as a repair.
             preview = tool.preview(ctx, args, binding)
             value = digest(tool, arguments, binding, run['id'])
             if tool.name in PLAN_COVERED and await asyncio.to_thread(self._plan_grant, run.get('notebook_id')):
@@ -808,12 +992,20 @@ class AgentRuntime:
                           'revision': binding.get('revision', binding.get('roadmap_revision')), 'ttl': self.approval_ttl},
                 event=('approval_requested', {'tool': tool.name, 'title': preview.get('title', tool.name)}))
             return 'wait'
-        if tool.name == 'ask_owner' and self.auto_continue:
-            await self._record(run, lease, step_idx, call, tool.name, 'rejected',
-                               {'status': 'policy', 'summary': 'Do not ask the owner to reply. Propose the plan, or continue the '
-                                'tasks under the approved roadmap. A new owner message interrupts the work and is the instruction.'},
-                               version=tool.version, arguments=arguments)
-            return 'done'
+        if tool.name == 'ask_owner':
+            rounds = await asyncio.to_thread(self._question_rounds, run['conversation_id'])
+            if rounds >= QUESTION_ROUND_LIMIT:
+                await self._record(run, lease, step_idx, call, tool.name, 'rejected',
+                                   {'status': 'policy', 'summary': 'Question limit reached (6). Propose a roadmap from the answers you have, '
+                                    'or wait until the owner says to plan now.'},
+                                   version=tool.version, arguments=arguments)
+                return 'done'
+            if self.auto_continue and await asyncio.to_thread(self._plan_grant, run.get('notebook_id')):
+                await self._record(run, lease, step_idx, call, tool.name, 'rejected',
+                                   {'status': 'policy', 'summary': 'Do not ask the owner to reply. Continue the tasks under the approved roadmap. '
+                                    'A new owner message interrupts the work and is the instruction.'},
+                                   version=tool.version, arguments=arguments)
+                return 'done'
         row = await asyncio.to_thread(self.store.add_tool_call, run['id'], lease, step_idx=step_idx, provider_call_id=call['id'],
             name=tool.name, version=tool.version, arguments=arguments, state='executing', identity=identity,
             event=('tool_started', {'tool': tool.name}))

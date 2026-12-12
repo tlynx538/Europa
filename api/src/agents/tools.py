@@ -22,6 +22,20 @@ from workspace.browser import WorkspaceError
 
 ANSI = re.compile(r'\x1b\[[0-9;]*[A-Za-z]')
 TERMINAL_RECEIPTS = {'applied', 'conflict', 'uncertain'}
+# A cell that only inspects the kernel (variables or installed packages), not the task.
+PROBE_CELL = re.compile(
+    r'\b(?:globals|locals)\s*\('
+    r'|\bdir\s*\(\s*\)'
+    r'|\b(?:importlib\.metadata|pkg_resources)\b'
+    r'|\bsys\.modules\b'
+    r'|%\s*pip\b|!\s*pip\b'
+    r'|\bpip\s+(?:list|freeze|show)\b',
+    re.IGNORECASE,
+)
+
+
+def is_probe(source):
+    return bool(PROBE_CELL.search(source or ''))
 
 
 class ToolError(Exception):
@@ -164,9 +178,21 @@ async def read_any_notebook(ctx, args, _binding):
     return {'summary': f"Read notebook {view['title']} (revision {view['revision']})", 'data': view}
 
 
-async def read_own_notebook(ctx, _args, _binding):
+class ReadOwnNotebookArgs(Args):
+    cell_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]{1,64}$',
+                                description='When set, return only this cell. Omit to read the notebook.')
+
+
+async def read_own_notebook(ctx, args, _binding):
     document = await run_sync(ctx.services.notebooks.open, ctx.notebook_id)
+    if args.cell_id:
+        matches = [cell for cell in document['cells'] if cell['id'] == args.cell_id]
+        if not matches:
+            raise ToolError('Cell does not exist in this notebook. Use a cell_id from a read_notebook result.', 'conflict')
+        document = {**document, 'cells': matches}
     view = notebook_view(document)
+    if args.cell_id:
+        return {'summary': f"Read cell {args.cell_id}", 'data': view}
     return {'summary': f"Read notebook revision {view['revision']} ({view['cell_count']} cells)", 'data': view}
 
 
@@ -223,9 +249,12 @@ def receipt_view(receipt):
 
 
 async def read_execution(ctx, args, _binding):
-    receipt = await run_sync(ctx.services.notebooks.execution, ctx.notebook_id, args.execution_id)
+    try:
+        receipt = await run_sync(ctx.services.notebooks.execution, ctx.notebook_id, args.execution_id)
+    except NotebookError:
+        raise ToolError('No execution receipt with that id in this notebook. Use an execution_id from an execute_cell result.', 'conflict') from None
     view = receipt_view(receipt)
-    return {'summary': f"Receipt {view['execution_id'][:8]}: {view['state']}", 'data': view}
+    return {'summary': f"Receipt {view['execution_id']}: {view['state']}", 'data': view}
 
 
 # --------------------------------------------------------------------------- Home: create project + notebook
@@ -234,9 +263,10 @@ NAME = r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$'
 
 
 class CreateProjectNotebookArgs(Args):
-    project_name: str | None = Field(default=None, pattern=NAME, description='Project folder name at workspace root; omit for a standalone notebook')
+    project_name: str | None = Field(default=None, pattern=NAME, description='Project folder name; omit for a standalone notebook')
     notebook_name: str = Field(pattern=r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}\.ipynb$')
     purpose: str = Field(min_length=1, max_length=1000, description='Why this notebook exists; recorded in its conversation')
+    parent_directory: str = Field(default='', max_length=240, description='Existing workspace directory to create the project in. Empty means the workspace root. A different directory is a new proposal.')
 
 
 def _entry(browser, directory, name, pages=100):
@@ -260,19 +290,23 @@ def _entry(browser, directory, name, pages=100):
 async def bind_create(ctx, args):
     def work():
         browser = ctx.services.workspace
-        project_path = args.project_name
+        parent = (args.parent_directory or '').strip().strip('/')
+        if parent:
+            browser.directory_path(parent)  # must already exist; symlinks are rejected
+        project_path = '/'.join(p for p in (parent, args.project_name) if p) if args.project_name else None
         notebook_path = '/'.join(p for p in (project_path, args.notebook_name) if p)
         create_project = False
-        if project_path:
-            existing = _entry(browser, '', project_path)
+        if args.project_name:
+            existing = _entry(browser, parent, args.project_name)
             if existing and not existing.get('project_id'):
                 raise ToolError(f'A folder or file named {project_path!r} already exists and is not a Europa project', 'conflict')
             create_project = existing is None
             if existing and _entry(browser, project_path, args.notebook_name):
                 raise ToolError(f'{notebook_path} already exists', 'conflict')
-        elif _entry(browser, '', args.notebook_name):
+        elif _entry(browser, parent, args.notebook_name):
             raise ToolError(f'{notebook_path} already exists', 'conflict')
-        return {'project_path': project_path, 'create_project': create_project, 'notebook_path': notebook_path}
+        return {'project_path': project_path, 'create_project': create_project, 'notebook_path': notebook_path,
+                'parent_directory': parent}
     try:
         return await run_sync(work)
     except WorkspaceError as exc:
@@ -283,7 +317,12 @@ def preview_create(_ctx, args, binding):
     actions = []
     if binding['create_project']: actions.append(f"Create project folder {binding['project_path']}/")
     actions.append(f"Create notebook {binding['notebook_path']}")
-    return {'title': 'Create resources', 'actions': actions, 'purpose': args.purpose}
+    preview = {'title': 'Create resources', 'actions': actions, 'purpose': args.purpose}
+    parent = binding.get('parent_directory') or ''
+    if parent:
+        preview['parent_directory'] = parent
+        preview['folder'] = parent
+    return preview
 
 
 async def create_project_notebook(ctx, args, binding):
@@ -370,6 +409,9 @@ class ProposeRoadmapArgs(Args):
     objective: str = Field(min_length=1, max_length=2000)
     tasks: list[PlanTask] = Field(min_length=1, max_length=24)
     rationale: str = Field(default='', max_length=2000)
+    packages: list[Annotated[str, Field(min_length=1, max_length=200)]] = Field(
+        default_factory=list, max_length=16,
+        description='Extra libraries this plan installs before analysis. Empty when none are needed.')
 
 
 async def bind_roadmap(ctx, args):
@@ -386,6 +428,10 @@ async def bind_roadmap(ctx, args):
         if long_keys:
             raise ToolError(f'New task keys must be at most {NEW_KEY_MAX} characters (reuse an existing task_id to keep a task): '
                             + ', '.join(long_keys), 'invalid')
+        # A plan that names no dependencies runs in order: a blocked step stops the ones after it.
+        if len(args.tasks) > 1 and all(not task.depends_on for task in args.tasks):
+            for index in range(1, len(args.tasks)):
+                args.tasks[index].depends_on.append(args.tasks[index - 1].key)
         ids = {t.key: t.key if t.key in existing else f'{prefix}-{t.key}' for t in args.tasks}
         # A new task's generated ID must not equal another task's ID, including an existing task left out of this plan.
         if len(set(ids.values())) != len(ids) or any(k not in existing and v in existing for k, v in ids.items()):
@@ -401,10 +447,15 @@ async def bind_roadmap(ctx, args):
                     'evidence': old.get('evidence', []), 'accepted': old.get('accepted', False)}
             m.Task.model_validate(task)
             tasks.append(task)
+        from runtime.packages import PackageError, validate_specs
+        try:
+            packages = validate_specs(args.packages) if args.packages else []
+        except PackageError as exc:
+            raise ToolError(str(exc), 'invalid') from None
         return {'project_id': project, 'notebook_id': ctx.notebook_id,
                 'roadmap_id': current['id'] if current else None,
                 'roadmap_revision': current['revision'] if current else None,
-                'objective': args.objective, 'tasks': tasks,
+                'objective': args.objective, 'tasks': tasks, 'packages': packages,
                 'removed': [t for t in existing if t not in ids.values()]}
     return await run_sync(work)
 
@@ -415,6 +466,7 @@ def preview_roadmap(_ctx, args, binding):
                                                           for d in t['dependencies']],
                        'acceptance_criteria': t['acceptance_criteria'], 'status': t['status']} for t in binding['tasks']],
             'removed_task_ids': binding['removed'], 'rationale': args.rationale,
+            'packages': binding.get('packages') or [],
             'roadmap_revision': binding['roadmap_revision']}
 
 
@@ -435,8 +487,10 @@ async def propose_roadmap(ctx, _args, binding):
         if exc.status_code == 409:
             raise ToolError('The roadmap changed after this plan was proposed; re-read it and propose again', 'conflict') from None
         raise ToolError(f'Roadmap was not saved: {exc}') from None
+    view = roadmap_view(record)
+    view['packages'] = list(binding.get('packages') or [])
     return {'summary': f"Saved roadmap revision {record['revision']} with {len(record['data']['tasks'])} tasks",
-            'data': roadmap_view(record), 'links': {'roadmap_id': record['id']}}
+            'data': view, 'links': {'roadmap_id': record['id']}}
 
 
 async def reconcile_roadmap(ctx, args, binding, _partial):
@@ -640,11 +694,11 @@ def _execution_result(receipt):
     view = receipt_view(receipt)
     settled = receipt['state'] in TERMINAL_RECEIPTS
     if not settled:
-        summary = f"Execution {view['execution_id'][:8]} still running; outcome not yet known"
+        summary = f"Execution {view['execution_id']} still running; outcome not yet known"
     elif receipt['state'] == 'applied':
-        summary = f"Execution {view['execution_id'][:8]} finished: {view['status']}"
+        summary = f"Execution {view['execution_id']} finished: {view['status']}"
     else:
-        summary = f"Execution {view['execution_id'][:8]} is {receipt['state']}; no output is claimed"
+        summary = f"Execution {view['execution_id']} is {receipt['state']}; no output is claimed"
     return {'summary': summary, 'data': view, 'status': 'ok' if view['status'] == 'ok' and receipt['state'] == 'applied' else 'error',
             'links': {'cell_id': receipt['cell_id'], 'execution_receipt_id': receipt['execution_id']}}
 
@@ -696,7 +750,7 @@ async def reconcile_execute(ctx, _args, _binding, _partial):
         return 'not_applied', None
     execution = receipt['execution_id']
     if receipt['state'] not in TERMINAL_RECEIPTS and receipt['state'] != 'completed':
-        return 'uncertain', {'summary': f'Execution {execution[:8]} outcome is unknown; it was not re-run',
+        return 'uncertain', {'summary': f'Execution {execution} outcome is unknown; it was not re-run',
                              'links': {'execution_receipt_id': execution}}
     return 'succeeded', _execution_result(receipt)
 
@@ -746,7 +800,7 @@ def _install_result(record):
     tail = clip('\n'.join((record.get('output_tail') or '').splitlines()[-15:]), 1500)
     specs = ', '.join(record['specs'])
     if record['state'] == 'succeeded':
-        return {'summary': f'Installed {specs} into environment {record["env_id"]}. Re-run the failed cell.',
+        return {'summary': f'Installed {specs} into environment {record["env_id"]}. Re-run any cell that failed on a missing import.',
                 'data': {'install_id': record['id'], 'state': 'succeeded', 'specs': record['specs'], 'output_tail': tail},
                 'links': {'package_install_id': record['id']}}
     if record['state'] == 'failed':
@@ -798,7 +852,8 @@ REGISTRY = {tool.name: tool for tool in [
     _tool('create_project_notebook', 'Propose creating a project folder (optional) and a new notebook. Requires owner approval.',
           CreateProjectNotebookArgs, 'propose:workspace', create_project_notebook, approval=True, idempotency='operation_id',
           timeout=60, bind=bind_create, preview=preview_create, reconcile=reconcile_create),
-    _tool('read_notebook', "Read this notebook's cells, outputs and revision.", NoArgs, 'read:notebook', read_own_notebook),
+    _tool('read_notebook', "Read this notebook's cells, outputs and revision. Pass cell_id to read one cell.",
+          ReadOwnNotebookArgs, 'read:notebook', read_own_notebook),
     _tool('read_roadmap', "Read this notebook's project roadmap and task states.", NoArgs, 'read:roadmap', read_roadmap),
     _tool('read_execution', 'Read an execution receipt of this notebook.', ReadExecutionArgs, 'read:notebook', read_execution),
     _tool('propose_roadmap', 'Propose a new or revised roadmap for this notebook. Requires owner approval.',

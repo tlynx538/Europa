@@ -67,15 +67,16 @@ class LocalRuntimeProvider:
             raise RuntimeErrorBase("Local provider cannot provision the requested provider")
         if not self.config_path.is_file():
             raise RuntimeErrorBase("Gateway configuration file is missing")
-        if spec.working_directory is not None and not spec.working_directory.is_dir():
-            raise RuntimeErrorBase("Working directory must already exist")
+        if spec.working_directory is not None:
+            # abspath does not follow a final symlink. Do not Path.resolve(): that
+            # would leave the notebook folder when any ancestor is a symlink.
+            spec = replace(spec, working_directory=self._directory(spec.working_directory))
         # Runtime environment is a small explicit allowlist, not host inheritance.
         if set(spec.environment) - {"LANG", "LC_ALL", "JUPYTER_PATH"}:
             raise RuntimeErrorBase("Local runtime environment accepts only locale overrides")
         if "JUPYTER_PATH" in spec.environment:
             self._check_kernel_environment(spec.environment["JUPYTER_PATH"])
-        spec = replace(spec, environment=dict(spec.environment), working_directory=(
-            spec.working_directory.resolve() if spec.working_directory else None))
+        spec = replace(spec, environment=dict(spec.environment))
         directory = Path(tempfile.mkdtemp(prefix="europa-runtime-", dir=self.root))
         for name in ("home", "work", "runtime", "config", "tmp"):
             (directory / name).mkdir()
@@ -89,6 +90,15 @@ class LocalRuntimeProvider:
         except BaseException:
             await self._finish_cleanup(self.destroy(runtime_id))
             raise
+
+    @staticmethod
+    def _directory(path: Path) -> Path:
+        absolute = Path(os.path.abspath(path))
+        if absolute.is_symlink():
+            raise RuntimeErrorBase("Working directory must not be a symlink")
+        if not absolute.is_dir():
+            raise RuntimeErrorBase("Working directory must already exist")
+        return absolute
 
     def _check_kernel_environment(self, value):
         """Accept only a Europa project environment's `share/jupyter` directory."""

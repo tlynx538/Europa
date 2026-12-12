@@ -140,7 +140,7 @@ async def test_unknown_outcome_is_reported_from_the_receipt_and_never_replayed(r
         (execute,) = [c for c in done['tool_calls'] if c['name'] == 'execute_cell']
         assert execute['links']['execution_receipt_id'] == receipt['execution_id'] and 'uncertain' in execute['summary']
         report = (await s.http.get(f"/api/conversations/{done['conversation_id']}/messages")).json()['items'][-1]['data']
-        assert f"receipt {receipt['execution_id'][:8]} is uncertain; no output is claimed" in report['content']
+        assert f"receipt {receipt['execution_id']} is uncertain; no output is claimed" in report['content']
         assert 'Observed output' not in report['content']
     await session(roots, [call('insert_code_cell', source="import time\ntime.sleep(20)\nprint('late')", explanation='x'),
                           execute_inserted, reply('The outcome is unknown.')], body)

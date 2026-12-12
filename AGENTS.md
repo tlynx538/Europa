@@ -73,6 +73,7 @@ For the Phase 4B Home Coordinator, read
 [validation report](docs/phase4b-validation.md).
 For the Phase 4C Notebook Coordinator and `GET /health`, read [its design](docs/phase4c-notebook-coordinator.md) and [validation report](docs/phase4c-validation.md).
 For the Phase 4D Coding Agent, kickoff and progress, read [its design](docs/phase4d-coding-agent.md), [validation report](docs/phase4d-validation.md) and [owner brief](docs/agent-prompts/phase4d-coding-agent.md). For project kernel environments and package installs, read [docs/phase4d-project-envs.md](docs/phase4d-project-envs.md).
+For the notebook workflow (kernel directory, questions before a plan, change notes) and the assistant-ui notebook thread, read [docs/phase4e-notebook-workflow.md](docs/phase4e-notebook-workflow.md).
 
 - On this development machine, use one OpenCode worker and one heavy validation
   job at a time. Do not recursively spawn agents or run duplicate browser suites.

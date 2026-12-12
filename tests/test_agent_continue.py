@@ -52,12 +52,31 @@ async def test_owner_message_cancels_the_run_in_flight(make):
     assert h.messages(conversation)[-1]['data']['content'] == 'Noted.'
 
 
-async def test_live_model_does_not_ask_the_owner_again(make):
-    h = await make([call('ask_owner', questions=['What should the plot show?']), reply('Continuing.')],
+async def test_live_model_may_ask_before_a_plan_is_approved(make):
+    # auto_continue does not skip the question rounds: before any approved roadmap, ask_owner runs.
+    h = await make([call('ask_owner', questions=['What should the plot show?']), reply('Asked.')],
                    runtime_options={'auto_continue': True})
     _nid, _project, conversation = h.project_notebook()
+    run = await h.ask(conversation, 'Make the plot.')
+    await h.settle(run['id'])
+    (asked,) = h.runtime.store.tool_calls(run['id'])
+    assert asked['name'] == 'ask_owner' and asked['state'] == 'succeeded'
+    assert 'needs_input' in [message['data']['state'] for message in h.messages(conversation)]
+
+
+async def test_live_model_does_not_ask_the_owner_again_after_the_plan_is_approved(make):
+    h = await make([plan(), reply('Saved the plan.'),
+                    call('insert_code_cell', source='print(1)', explanation='Plot the wave.'), reply('Inserted the cell.'),
+                    call('ask_owner', questions=['What should the plot show?']), reply('Continuing.')],
+                   runtime_options={'auto_continue': True})
+    _nid, _project, conversation = h.project_notebook()
+    first = await h.ask(conversation, 'Build the demonstration.')
+    await h.settle(first['id'])
+    await h.approve(first['id'])
+    await h.settle(first['id'])
+    await h.runtime.idle()
     run = await h.ask(conversation, 'Make the plot.')
     assert (await h.settle(run['id']))['state'] == 'completed'
     (asked,) = h.runtime.store.tool_calls(run['id'])
     assert asked['name'] == 'ask_owner' and asked['state'] == 'rejected'
-    assert [message['data']['state'] for message in h.messages(conversation)] == ['published', 'published']
+    assert 'needs_input' not in [message['data']['state'] for message in h.messages(conversation)]

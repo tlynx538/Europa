@@ -6,7 +6,7 @@ import re
 import pytest
 import pytest_asyncio
 
-from agents.demo import DemoProvider, kickoff_questions, subject
+from agents.demo import DemoProvider, kickoff_questions, ready_to_plan, subject
 from agents.providers import FakeProvider
 from agents.store import AgentStore
 from agents.tools import REGISTRY, ToolContext
@@ -258,55 +258,58 @@ async def test_home_coordinator_can_ask_the_owner(make):
 
 # ------------------------------------------------------------------ demo provider journeys
 
-def test_demo_kickoff_questions_name_the_subject():
+def test_demo_kickoff_questions_name_the_subject_and_do_not_assume_a_dataset():
     assert subject('Owner objective: I want to understand a simple Markov chain.') == 'Markov chain'
-    questions = kickoff_questions('Owner objective: I want to understand a simple Markov chain.')
-    assert 3 <= len(questions) <= 5 and all('Markov chain' in q for q in questions)
+    questions = kickoff_questions('Owner objective: I want to understand a simple Markov chain.', files=('boston.txt',))
+    assert len(questions) == 3 and any('Markov chain' in q for q in questions)
+    assert any('boston.txt' in q and 'will not choose or assume a dataset' in q for q in questions)
+    assert not ready_to_plan('look at the data', ('boston.txt',))
+    assert ready_to_plan('Print the stationary distribution. No dataset.', ())
+    assert ready_to_plan('Use boston.txt and print the mean price.', ('boston.txt',))
 
 
-async def test_demo_kickoff_in_project_asks_questions_and_proposes_a_draft_then_revises_from_an_answer(make):
+async def test_demo_kickoff_asks_before_any_roadmap_and_a_change_note_does_not_save_it(make):
     h = await make(DemoProvider())
     run, creation = await created_notebook(h, script_home_run=False)
     data = creation['result']['data']
     (started,) = kickoffs(h)
-    waiting = await h.settle(started['id'])
-    assert waiting['state'] == 'waiting_for_approval'
+    assert (await h.settle(started['id']))['state'] == 'completed'
+    assert [c['name'] for c in h.runtime.store.tool_calls(started['id'])] == ['ask_owner']
+    assert h.runtime.store.approvals(started['id']) == []
     messages = h.messages(data['conversation_id'])
     assert [(x['data']['author_role'], x['data']['state']) for x in messages] == [
-        ('coordinator', 'published'), ('coordinator', 'needs_input')]
+        ('coordinator', 'published'), ('coordinator', 'needs_input'), ('coordinator', 'published')]
     questions = questions_of(messages[1])
-    assert 3 <= len(questions) <= 5 and all('Markov chain' in q for q in questions)
-    assert [int(n) for n, _ in NUMBERED.findall(messages[1]['data']['content'])] == list(range(1, len(questions) + 1))
-    draft = h.pending_approval(started['id'])
-    assert draft['tool'] == 'propose_roadmap' and draft['preview']['title'] == 'Create roadmap'
-    assert [t['title'] for t in draft['preview']['tasks']] == [
-        'Define a transition matrix', 'Simulate transitions', 'Estimate the stationary distribution', 'Visualize convergence']
-    note = next(e for e in h.runtime.store.events(started['id'])['items'] if e['type'] == 'agent_note' and 'draft' in e['data']['text'])
-    assert 'answers can refine it' in note['data']['text'] and 'nothing is saved until you approve' in note['data']['text']
-    assert h.application.listing('roadmap', project=data['project_id'])['items'] == []  # nothing saved before approval
-    # Approve the draft before answering.
-    await h.approve(started['id'])
-    assert (await h.settle(started['id']))['state'] == 'completed'
-    (roadmap,) = h.application.listing('roadmap', project=data['project_id'])['items']
-    assert h.messages(data['conversation_id'])[-1]['data']['content'].startswith('Saved the draft roadmap')
-    # The owner answers a question through the normal composer path: a normal Coordinator run.
-    answer = await h.ask(data['conversation_id'], 'I will simulate a three-state weather chain.')
+    assert len(questions) == 3 and any('Markov chain' in q for q in questions)
+    assert any('will not choose or assume a dataset' in q for q in questions)
+    assert 'propose a plan until you answer' in messages[-1]['data']['content']
+    assert h.application.listing('roadmap', project=data['project_id'])['items'] == []
+    # An answer that does not name a dataset or say there is none asks again. It does not plan.
+    vague = await h.ask(data['conversation_id'], 'I will simulate a three-state weather chain.')
+    assert (await h.settle(vague['id']))['state'] == 'completed'
+    assert [c['name'] for c in h.runtime.store.tool_calls(vague['id'])] == ['ask_owner']
+    # Goal plus "no dataset" proposes. A change note does not save. An empty approval does.
+    answer = await h.ask(data['conversation_id'], 'Print the stationary distribution. Success is that printout. No dataset.')
     assert answer['role'] == 'notebook_coordinator' and answer['task'] is None
     assert (await h.settle(answer['id']))['state'] == 'waiting_for_approval'
+    draft = h.pending_approval(answer['id'])
+    assert draft['tool'] == 'propose_roadmap' and draft['preview']['title'] == 'Create roadmap'
+    await h.approve(answer['id'], changes='Add a plot of convergence')
+    assert h.application.listing('roadmap', project=data['project_id'])['items'] == []
+    revised = await h.settle(answer['id'])
+    assert revised['state'] == 'waiting_for_approval'
     revision = h.pending_approval(answer['id'])
-    assert revision['preview']['title'] == 'Revise roadmap'
-    assert revision['revision'] == revision['preview']['roadmap_revision'] == roadmap['revision']
-    titles = [t['title'] for t in revision['preview']['tasks']]
-    assert titles[:4] == [t['title'] for t in roadmap['data']['tasks']]
-    assert titles[4:] == ['Use your answer: I will simulate a three-state weather chain.']
+    assert revision['preview']['title'] == 'Create roadmap'
+    assert 'Add a plot of convergence' in revision['preview']['rationale']
+    assert any('Add a plot of convergence' in t['title'] for t in revision['preview']['tasks'])
     await h.approve(answer['id'])
     assert (await h.settle(answer['id']))['state'] == 'completed'
-    (revised,) = h.application.listing('roadmap', project=data['project_id'])['items']
-    assert revised['id'] == roadmap['id'] and revised['revision'] == roadmap['revision'] + 1 and len(revised['data']['tasks']) == 5
-    # Answered: a later status request is not treated as another answer.
+    (roadmap,) = h.application.listing('roadmap', project=data['project_id'])['items']
+    assert len(roadmap['data']['tasks']) >= 1
     status = await h.ask(data['conversation_id'], 'What is the status?')
     assert (await h.settle(status['id']))['state'] == 'completed'
     assert h.runtime.store.approvals(status['id']) == []
+    assert run['id']
 
 
 async def test_demo_answer_without_a_saved_draft_proposes_a_fresh_draft(make):
@@ -314,14 +317,12 @@ async def test_demo_answer_without_a_saved_draft_proposes_a_fresh_draft(make):
     _, creation = await created_notebook(h, script_home_run=False)
     data = creation['result']['data']
     (started,) = kickoffs(h)
-    await h.settle(started['id'])
-    await h.approve(started['id'], 'deny')
     assert (await h.settle(started['id']))['state'] == 'completed'
-    answer = await h.ask(data['conversation_id'], 'Use a two-state chain.')
+    answer = await h.ask(data['conversation_id'], 'Use a two-state chain and print it. No dataset.')
     assert (await h.settle(answer['id']))['state'] == 'waiting_for_approval'
     proposal = h.pending_approval(answer['id'])
     assert proposal['preview']['title'] == 'Create roadmap' and proposal['preview']['roadmap_revision'] is None
-    assert proposal['preview']['tasks'][-1]['title'] == 'Use your answer: Use a two-state chain.'
+    assert proposal['preview']['tasks'][-1]['title'] == 'Use your answer: Use a two-state chain and print it. No dataset.'
 
 
 async def test_demo_standalone_kickoff_asks_questions_only(make):

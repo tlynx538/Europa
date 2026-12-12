@@ -16,6 +16,7 @@ import { CommentIndicator, HeaderSlot, Layout, StatusSlot, usePanels } from './L
 import { PackagesDialog } from './PackagesDialog'
 import { source, useNotebook } from './useNotebook'
 import { Navigation, type Navigate } from './Navigation'
+import { NotebookViewport } from './NotebookThread'
 import { all, type Project, type RecordData } from './applicationApi'
 import './style.css'
 
@@ -189,7 +190,7 @@ function App() {
     if (notebook === id && cell && doc?.cells.some(c => c.id === cell)) selectAndReveal(cell)
     if (notebook !== id && cell) requestAnimationFrame(() => revealCell(cell))
     return true
-  }} renderNotebook={canvas => <main className="notebook-column"><div className="notebook-editor" ref={notebookScroll} onScroll={event => { if (id === routeId) sessionStorage.setItem(`europa.notebook.scroll.${routeId}`, String(event.currentTarget.scrollTop)) }}>
+  }} renderNotebook={canvas => <main className="notebook-column"><NotebookViewport className="notebook-editor" ref={notebookScroll} onScroll={event => { if (id === routeId) sessionStorage.setItem(`europa.notebook.scroll.${routeId}`, String(event.currentTarget.scrollTop)) }}>
     <dialog ref={shortcuts} className="editor-dialog" aria-label="Keyboard shortcuts" onClose={() => { setShortcutsOpen(false); document.querySelector<HTMLElement>('.notebook-menubar [data-state][aria-haspopup=menu]:last-of-type')?.focus() }}><h2>Keyboard shortcuts</h2><p>Shift+Enter runs a code cell and selects the next cell; Ctrl/Cmd+Enter runs without advancing; Ctrl/Cmd+S saves drafts. Escape leaves edit mode. In command mode: J/K or arrows select cells, Enter edits, A/B inserts above/below, C copies, V pastes, X cuts saved cells, D D deletes saved cells, M/Y changes cell type. Receipt history records execution outcomes. Kernel restart is unavailable.</p><button onClick={() => setShortcutsOpen(false)}>Close shortcuts</button></dialog>
     <dialog ref={kernelInfo} className="editor-dialog" aria-label="Kernel information" onClose={() => { setKernelOpen(false); Array.from(document.querySelectorAll<HTMLElement>('.notebook-menubar [aria-haspopup=menu]')).find(element => element.textContent === 'Kernel')?.focus() }}><h2>Kernel information</h2><p>Observed kernel: {nb.session.state} ({nb.session.kernels}). Restart and shutdown are unavailable without a verified notebook-scoped control contract. Saved outputs do not preserve interpreter state.</p><button onClick={() => setKernelOpen(false)}>Close kernel information</button></dialog>
     {packagesOpen && id === routeId && id && <PackagesDialog notebookId={id} onClose={() => { setPackagesOpen(false); Array.from(document.querySelectorAll<HTMLElement>('.notebook-menubar [aria-haspopup=menu]')).find(element => element.textContent === 'Kernel')?.focus() }} />}
@@ -244,7 +245,7 @@ function App() {
       <button disabled={busy || dirty || nb.active} onClick={() => { if (confirm('Replace this cell’s saved outputs with historical conflict output? Source must match and the current revision must still be valid.')) void nb.importConflict(conflictResult) }}>Copy historical output to unchanged cell</button>{' '}
       <button onClick={() => setConflictResult(null)}>Dismiss preview (receipt retained)</button></section>}
     </div><StatusSlot><footer className="status" role="status"><details><summary><span>API: {nb.connection}</span><span>Kernel: {nb.session.state} ({nb.session.kernels}){nb.session.detail ? ` · ${nb.session.detail}` : ''}</span><span>{busy ? 'Saving / requesting…' : nb.paused ? 'Autosave paused' : dirty ? 'Unsaved draft (browser recovery)' : doc ? 'Document saved' : 'No notebook selected'}</span><span>{nb.active ? 'Pending execution receipt' : 'No pending receipt'}{receipts.some(r => r.state === 'uncertain') ? ' · Uncertain receipt — review history' : ''}</span></summary><div className="status-details"><small>Saved outputs do not checkpoint Python variables. Execution history and receipts remain available in the notebook.</small></div></details></footer></StatusSlot></>}
-  </div>{canvas.composer}</main>} />}</Layout>
+  </NotebookViewport>{canvas.composer}</main>} />}</Layout>
   return <Navigation openNotebook={openNotebook} renderNotebook={editor} currentNotebookId={id} onNotebookDeleted={nb.forget} beforeLeave={() => {
     if (busy || nb.active) { nb.setError('Notebook operation or execution receipt is still pending. Wait for it to settle before leaving; execution is not cancelled.'); return false }
     if (dirty && !confirm('Keep drafts in this browser and leave the notebook?')) return false

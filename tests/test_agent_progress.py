@@ -263,7 +263,7 @@ async def test_repropose_on_a_stale_card_is_a_conflict_and_the_run_continues(mak
     decided = [e for e in h.runtime.store.events(run['id'], 0, 200)['items'] if e['type'] == 'approval_decided']
     assert decided[0]['data'] == {'approval_id': stale['id'], 'decision': 'denied', 'reason': 'stale_revision'}
     tool_message = [x for x in h.provider.calls[1]['messages'] if x['role'] == 'tool'][-1]
-    assert __import__('json').loads(tool_message['content']) == {'status': 'conflict', 'summary': STALE}
+    assert __import__('json').loads(tool_message['content']) == {'status': 'conflict', 'summary': STALE, 'reason': 'stale_revision'}
     fresh = h.pending_approval(run['id'])
     assert fresh['revision'] == h.notebooks.open(nid)['metadata']['europa']['revision'] != stale['revision']
     assert await approve_all(h, run['id']) == 'completed'

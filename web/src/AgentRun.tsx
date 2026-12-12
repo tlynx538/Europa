@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { activeRunStates, cancelRun, conversationRuns, decide, pendingAgent, roadmapPreview, scopes, terminalRunStates, unknownOutcome, type ApprovalView, type RunView } from './agentApi'
 import './agent.css'
 
@@ -55,6 +55,8 @@ const toolLabels: Record<string, string> = {
   insert_code_cell: 'Insert code cell', insert_markdown_cell: 'Insert Markdown cell', replace_cell_source: 'Replace cell source',
   execute_cell: 'Run cell', install_packages: 'Install packages',
 }
+/** Human label for a tool name. */
+export const toolLabel = (tool: string) => toolLabels[tool] ?? tool
 /** Cell-changing approvals: they bind a notebook revision and must not race the owner's unsaved edits. */
 export const cellTools = ['insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell']
 /** The open notebook's editing state, passed to approval cards in the notebook view only. */
@@ -95,17 +97,46 @@ function RoadmapPlan({ plan }: { plan: NonNullable<ReturnType<typeof roadmapPrev
   </div>
 }
 
+const activityText: Record<string, string> = {
+  list_workspace: 'Looking for the dataset', read_notebook: 'Reading the notebook', ask_owner: 'Asking a question',
+  propose_roadmap: 'Writing a plan', insert_code_cell: 'Writing a cell', replace_cell_source: 'Writing a cell',
+  insert_markdown_cell: 'Writing a note', execute_cell: 'Running a cell', install_packages: 'Installing packages',
+}
+
+/** One faded line for the newest active notebook run. Null when nothing is running. */
+export function activityLine(runs: RunView[]): string | null {
+  const active = runs.filter(run => activeRunStates.includes(run.state))
+  const run = active[active.length - 1]
+  if (!run) return null
+  const call = [...run.tool_calls].reverse().find(item => item.state === 'executing' || item.state === 'succeeded')
+  return (call && (activityText[call.name] ?? toolLabels[call.name])) || 'Working'
+}
+
+/** Newest tool result that names a cell, so the canvas can follow it. */
+export function linkedCell(runs: RunView[]): string | null {
+  for (const run of [...runs].reverse()) {
+    for (const call of [...run.tool_calls].reverse()) {
+      if (typeof call.links?.cell_id === 'string') return call.links.cell_id
+    }
+  }
+  return null
+}
+
 export function ApprovalCard({ approval, onDecided, guard }: { approval: ApprovalView; onDecided?: () => void; guard?: EditGuard }) {
   const title = approval.preview.title || 'Proposed action'
   const plan = roadmapPreview(approval.preview)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [unknown, setUnknown] = useState(() => !!pendingAgent(scopes.decision(approval.id)))
-  const send = async (decision: 'approve' | 'deny' | 'repropose') => {
+  const [note, setNote] = useState(''), [directory, setDirectory] = useState('')
+  const send = async (decision: 'approve' | 'deny' | 'repropose', changes = '') => {
     setBusy(true); setError('')
-    try { await decide(approval, decision); setUnknown(false); onDecided?.() }
+    try { await decide(approval, decision, changes); setUnknown(false); onDecided?.() }
     catch (e) { setUnknown(unknownOutcome(e)); setError(String(e instanceof Error ? e.message : e)) }
     finally { setBusy(false) }
   }
-  const stored = pendingAgent(scopes.decision(approval.id))?.body.decision as 'approve' | 'deny' | 'repropose' | undefined
+  const storedBody = pendingAgent(scopes.decision(approval.id))?.body
+  const stored = storedBody?.decision as 'approve' | 'deny' | 'repropose' | undefined
+  const storedChanges = typeof storedBody?.changes === 'string' ? storedBody.changes : ''
+  const folder = textOf(approval.preview.folder) || textOf(approval.preview.parent_directory) || (approval.tool === 'create_project_notebook' ? 'the workspace root' : '')
   const pending = approval.state === 'pending'
   const blocked = pending ? approveBlocked(approval, guard) : null
   const reasonId = `approval-reason-${approval.id}`
@@ -119,6 +150,7 @@ export function ApprovalCard({ approval, onDecided, guard }: { approval: Approva
     {approval.preview.purpose && <p className="agent-purpose">{approval.preview.purpose}</p>}
     {!!approval.preview.actions?.length && <ul className="agent-actions">{approval.preview.actions.map(action => <li key={action}>{action}</li>)}</ul>}
     {plan && <RoadmapPlan plan={plan} />}
+    {plan && <p className="agent-binding">Libraries: {plan.packages.length ? plan.packages.join(', ') : 'none'}</p>}
     {specs.length > 0 && <ul className="agent-criteria" aria-label="Packages">{specs.map(spec => <li key={spec}><code>{spec}</code></li>)}</ul>}
     {(environment || scope) && <p className="agent-binding">{scope ?? 'Environment'}{environment ? ` · ${environment}` : ''}</p>}
     {explanation && <p className="agent-purpose">{explanation}</p>}
@@ -129,30 +161,44 @@ export function ApprovalCard({ approval, onDecided, guard }: { approval: Approva
     {warning && <p role="note" className="agent-warning">{warning}</p>}
     {pending ? <>
       <p className="agent-expiry">Expires <time dateTime={new Date(approval.expires_at * 1000).toISOString()}>{new Date(approval.expires_at * 1000).toLocaleString(undefined, { timeStyle: 'short', dateStyle: 'short' })}</time></p>
-      {unknown && stored ? <p role="status" className="agent-warning">Your decision ({stored}) has an unknown outcome. <button type="button" disabled={busy} onClick={() => void send(stored)}>Retry</button></p>
-        : <div className="agent-buttons"><button type="button" className="agent-approve" disabled={busy || !!blocked} aria-describedby={blocked ? reasonId : undefined} onClick={() => void send('approve')}>Approve</button>{blocked === STALE_TEXT && <button type="button" className="agent-repropose" disabled={busy} onClick={() => void send('repropose')}>Re-propose</button>}<button type="button" disabled={busy} onClick={() => void send('deny')}>Deny</button>{blocked && <span id={reasonId} className="agent-blocked">{blocked}</span>}</div>}
+      {plan && <label className="agent-note">Change to the plan<textarea value={note} maxLength={2000} onChange={event => setNote(event.target.value)} placeholder="Leave empty to approve this plan" /></label>}
+      {approval.tool === 'create_project_notebook' && <label className="agent-note">Folder<p className="agent-binding">Proposed: {folder}</p><input value={directory} maxLength={240} onChange={event => setDirectory(event.target.value)} placeholder="Another directory inside the workspace" aria-label="Directory inside the workspace" /></label>}
+      {unknown && stored ? <p role="status" className="agent-warning">Your decision ({stored}) has an unknown outcome. <button type="button" disabled={busy} onClick={() => void send(stored, storedChanges)}>Retry</button></p>
+        : <div className="agent-buttons"><button type="button" className="agent-approve" disabled={busy || !!blocked} aria-describedby={blocked ? reasonId : undefined} onClick={() => void send('approve', plan ? note : directory)}>Approve</button>{blocked === STALE_TEXT && <button type="button" className="agent-repropose" disabled={busy} onClick={() => void send('repropose')}>Re-propose</button>}<button type="button" disabled={busy} onClick={() => void send('deny')}>Deny</button>{blocked && <span id={reasonId} className="agent-blocked">{blocked}</span>}</div>}
     </> : <p className="agent-decided">{approval.reason === 'stale_revision' ? 'Sent back to re-propose (notebook changed)' : ({ pending: '', approved: 'Approved', denied: 'Denied', expired: 'Expired before a decision', invalidated: 'No longer valid' } as const)[approval.state]}</p>}
     {error && <p role="alert" className="agent-error">{error}</p>}
   </section>
 }
 
-type PanelProps = { run: RunView; onChanged?: () => void; onRevealCell?: (cellId: string) => void; children?: RunView[]; guard?: EditGuard }
+type PanelProps = { run: RunView; onChanged?: () => void; onRevealCell?: (cellId: string) => void; children?: RunView[]; guard?: EditGuard; quiet?: boolean
+  /** Quiet panels only: renders the run's work log in place of the built-in "Worked on" list (the notebook thread). */
+  workLog?: (run: RunView) => ReactNode }
 
 /** A run's progress panel. Child runs render as siblings after the parent's <details>, so a
  * collapsed completed parent never hides an active child's approval card. */
-export function AgentRunPanel({ run, onChanged, onRevealCell, children = [], guard }: PanelProps) {
+export function AgentRunPanel({ run, onChanged, onRevealCell, children = [], guard, quiet = false, workLog }: PanelProps) {
   return <>
-    <RunDetails run={run} onChanged={onChanged} onRevealCell={onRevealCell} guard={guard} />
-    {children.map(child => <Fragment key={child.id}><RunDetails run={child} onChanged={onChanged} onRevealCell={onRevealCell} guard={guard} /></Fragment>)}
+    <RunDetails run={run} onChanged={onChanged} onRevealCell={onRevealCell} guard={guard} quiet={quiet} workLog={workLog} />
+    {children.map(child => <Fragment key={child.id}><RunDetails run={child} onChanged={onChanged} onRevealCell={onRevealCell} guard={guard} quiet={quiet} workLog={workLog} /></Fragment>)}
   </>
 }
 
-function RunDetails({ run, onChanged, onRevealCell, guard }: Omit<PanelProps, 'children'>) {
+function RunDetails({ run, onChanged, onRevealCell, guard, quiet = false, workLog }: Omit<PanelProps, 'children'>) {
   const active = !terminalRunStates.includes(run.state) && run.state !== 'waiting_for_approval'
   const awaiting = run.approvals.some(approval => approval.state === 'pending')
   const [open, setOpen] = useState(active || awaiting)
   const [stopping, setStopping] = useState(false), [error, setError] = useState('')
   useEffect(() => { setOpen(active || awaiting) }, [active, awaiting])
+  if (quiet) {
+    const awaiting = run.approvals.some(approval => approval.state === 'pending')
+    return <div data-run={run.id}>
+      {awaiting && run.approvals.filter(approval => approval.state === 'pending').map(approval => <ApprovalCard key={approval.id} approval={approval} onDecided={onChanged} guard={guard} />)}
+      {workLog ? workLog(run) : !!run.tool_calls.length && <details className="agent-worked"><summary>Worked on</summary>
+        <ul className="agent-calls">{run.tool_calls.map(call => <li key={call.id}><span>{toolLabels[call.name] ?? call.name}</span>{call.summary && <p>{call.summary}</p>}</li>)}</ul>
+      </details>}
+      {run.state === 'failed' && run.error && <p role="alert" className="agent-error">{run.error}</p>}
+    </div>
+  }
   const done = terminalRunStates.includes(run.state)
   const actions = run.tool_calls.length
   const summary = run.state === 'completed' ? `Completed · ${actions} action${actions === 1 ? '' : 's'}` : runStates[run.state] ?? run.state

@@ -81,6 +81,8 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
                 app.state.workspace.protect(str(registry_path) + suffix)
             notebook_store = WorkspaceNotebookStore(notebook_root, app.state.workspace)
             app.state.notebook_store = notebook_store
+            from runtime.directory import notebook_directory_resolver
+            supervisor.directory_resolver = notebook_directory_resolver(notebook_store, app.state.workspace)
             application_store = ApplicationStore(os.environ.get('EUROPA_APPLICATION_ROOT',
                 str(notebook_root / 'application')), notebook_store)
             app.state.application_store = application_store
@@ -105,6 +107,7 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
                 supervisor = PrewarmingRuntimeSupervisor(provider, admission, registry,
                     target=int(os.environ.get('EUROPA_WARM_TARGET', '1')),
                     profile=os.environ.get('EUROPA_WARM_PROFILE'))
+                supervisor.directory_resolver = app.state.supervisor.directory_resolver
                 app.state.supervisor = supervisor
                 await supervisor.reconcile()
                 supervisor.enable_lifecycle(IdlePolicy.environment())

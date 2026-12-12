@@ -150,3 +150,24 @@ it('the notebook view passes its drafts to approval cards', async () => {
   expect(reason(approve)).toBe('Save or discard your edits first.')
   expect((within(card).getByRole('button', { name: 'Deny' }) as HTMLButtonElement).disabled).toBe(false)
 })
+
+it('folds narration into one Agent activity line and keeps the owner, the question, and a real summary visible', async () => {
+  const question = { id: 'asked', notebook_id: 'first', revision: 1, created_at: 1700000000, data: { author_role: 'coordinator', content: '1. Which file should be used?', parent_id: null, state: 'needs_input', placement_after_cell_id: null } }
+  const done = { ...coderRun('completed'), id: 'k-done', result: { message_id: 'done' }, tool_calls: [{ id: 'c1', name: 'insert_code_cell', state: 'succeeded', summary: 'Inserted code cell', status: 'ok', links: null, data: null }] }
+  const empty = { ...coderRun('completed'), id: 'k-empty', result: { message_id: 'empty' }, tool_calls: [] as { id: string; name: string; state: string; summary: string; status: string; links: null; data: null }[] }
+  backend({ messages: [
+    message('mine', 'user', 'Use telco.csv.'),
+    message('note', 'system/tool', 'Continuing "SHAP explainability" under the approved plan.'),
+    message('empty', 'coding_agent', '(No reply was produced.)'),
+    question,
+    message('done', 'coding_agent', 'Fitted the model.'),
+  ], runs: [empty, done] })
+  show()
+  expect((await screen.findByText('Agent activity · 2')).closest('details')?.className).toBe('agent-quiet')
+  expect(document.getElementById('message-mine')?.closest('details.agent-quiet')).toBeNull()
+  expect(document.getElementById('message-asked')?.dataset.needsInput).toBe('true')
+  expect(document.getElementById('message-asked')?.querySelector('input[type="file"]')).toBeTruthy()
+  expect(document.getElementById('message-done')?.closest('details.agent-quiet')).toBeNull()
+  expect(document.getElementById('message-note')?.closest('details.agent-quiet')).toBeTruthy()
+  expect(document.getElementById('message-empty')?.closest('details.agent-quiet')).toBeTruthy()
+})

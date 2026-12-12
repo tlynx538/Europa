@@ -181,6 +181,75 @@ class WorkspaceBrowser:
         finally:
             os.close(fd)
 
+    def directory_path(self, path: str = '') -> str:
+        """Absolute path of an existing workspace directory, walked with O_NOFOLLOW.
+
+        The returned path is the workspace root plus the relative parts that were
+        opened. A symlink component fails the walk, so this is not a resolved path.
+        """
+        self.check_path(path)
+        parts = _segments(path)
+        fd = os.dup(self._root_fd)
+        try:
+            self.check_private(os.fstat(fd))
+            for part in parts:
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                os.close(fd)
+                fd = next_fd
+                self.check_private(os.fstat(fd))
+            return str(self.root_path.joinpath(*parts))
+        except OSError as exc:
+            raise _error(exc) from None
+        finally:
+            os.close(fd)
+
+    def create_file(self, directory: str, name: str, chunks) -> dict:
+        """Create `name` in an existing workspace directory from an iterable of bytes.
+
+        The directory is walked with O_NOFOLLOW. The data goes to a hidden temporary
+        file first and is then hard-linked to `name`, so a partial upload is never
+        visible and an existing entry is never replaced (409).
+        """
+        self.check_path(directory)
+        if '/' in name: raise WorkspaceError(400, 'Invalid file name')
+        _segments(name)
+        if name.lower().endswith('.ipynb'): raise WorkspaceError(400, 'Notebooks are not uploaded here')
+        self.check_path(f'{directory}/{name}' if directory else name)
+        parts = _segments(directory)
+        fd = os.dup(self._root_fd)
+        temp = f'.europa-upload-{os.urandom(8).hex()}'
+        try:
+            self.check_private(os.fstat(fd))
+            for part in parts:
+                next_fd = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+                os.close(fd)
+                fd = next_fd
+                self.check_private(os.fstat(fd))
+            size = 0
+            out = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
+            try:
+                for chunk in chunks:
+                    size += len(chunk)
+                    view = memoryview(chunk)
+                    while view:
+                        view = view[os.write(out, view):]
+                os.fsync(out)
+            finally:
+                os.close(out)
+            try:
+                os.link(temp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            except FileExistsError:
+                raise WorkspaceError(409, f'{name} already exists in this folder') from None
+            return {'path': '/'.join([*parts, name]), 'name': name, 'size': size}
+        except OSError as exc:
+            raise _error(exc) from None
+        finally:
+            try:
+                os.unlink(temp, dir_fd=fd)
+            except OSError:
+                pass
+            os.close(fd)
+
     def list(self, path: str = '', cursor: str | None = None, limit: int = 100) -> dict:
         self.check_path(path)
         parts = _segments(path)

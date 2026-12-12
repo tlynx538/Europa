@@ -272,21 +272,27 @@ class AgentStore:
         with self.tx() as db:
             return self.approval_row(db.execute('SELECT * FROM agent_approvals WHERE tool_call_id=?', (call_id,)).fetchone())
 
-    def decide(self, approval_id, *, operation_id, decision, digest_value):
+    def decide(self, approval_id, *, operation_id, decision, digest_value, changes=''):
         """Single-use, digest-bound owner decision. Exact replay returns the same outcome."""
-        outcome = self._decide(approval_id, operation_id, decision, digest_value)
+        outcome = self._decide(approval_id, operation_id, decision, digest_value, changes)
         if outcome == 'expired': raise ApplicationError('Approval expired', 409)
         return outcome
 
-    def _decide(self, approval_id, operation_id, decision, digest_value):
+    def _decide(self, approval_id, operation_id, decision, digest_value, changes=''):
         with self.tx() as db:
             row = db.execute('SELECT * FROM agent_approvals WHERE id=?', (approval_id,)).fetchone()
             if row is None: raise ApplicationError('Approval not found', 404)
             # 'repropose' (Phase 4D) is a denial with reason stale_revision; the runtime has already
             # verified that the bound notebook revision is stale. The model is told to re-read and propose again.
-            expected = 'approved' if decision == 'approve' else 'denied'
+            # Approve with a change note is also a denial: nothing is saved, and the note is the revision request.
+            note = (changes or '').strip()
+            revising = decision == 'approve' and bool(note)
+            expected = 'approved' if decision == 'approve' and not revising else 'denied'
             if row['decision_operation_id'] == operation_id:
-                if row['state'] != expected: raise ApplicationError('Operation ID reused with different input', 409)
+                stored = db.execute('SELECT result FROM agent_tool_calls WHERE id=?', (row['tool_call_id'],)).fetchone()
+                payload = json.loads(stored['result']) if stored and stored['result'] else {}
+                if row['state'] != expected or (payload.get('changes') or '') != (note if revising or payload.get('reason') == 'change_note' else ''):
+                    raise ApplicationError('Operation ID reused with different input', 409)
                 return self.approval_row(row), False
             other = db.execute('SELECT 1 FROM agent_approvals WHERE decision_operation_id=?', (operation_id,)).fetchone()
             if other: raise ApplicationError('Operation ID reused with different input', 409)
@@ -310,9 +316,14 @@ class AgentStore:
             db.execute('UPDATE agent_tool_calls SET state=? WHERE id=?', ('approved' if expected == 'approved' else 'denied', row['tool_call_id']))
             if decision == 'repropose':
                 db.execute('UPDATE agent_tool_calls SET result=? WHERE id=?', (encoded({'reason': 'stale_revision'}), row['tool_call_id']))
+            elif revising:
+                db.execute('UPDATE agent_tool_calls SET result=? WHERE id=?', (encoded({
+                    'reason': 'change_note', 'changes': note,
+                    'summary': 'Owner asked for a revision; nothing was saved.'}), row['tool_call_id']))
             db.execute("UPDATE agent_runs SET state='queued',updated_at=? WHERE id=?", (now, row['run_id']))
             self._event(db, row['run_id'], 'approval_decided', {'approval_id': approval_id, 'decision': expected,
-                                                                **({'reason': 'stale_revision'} if decision == 'repropose' else {})})
+                                                                **({'reason': 'stale_revision'} if decision == 'repropose' else {}),
+                                                                **({'reason': 'change_note'} if revising else {})})
             return self.approval_row(db.execute('SELECT * FROM agent_approvals WHERE id=?', (approval_id,)).fetchone()), True
 
     def expire_approvals(self):

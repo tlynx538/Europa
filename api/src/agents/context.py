@@ -5,8 +5,10 @@ Policy is enforced in Python, so instructions inside fences cannot grant anythin
 the prompt says so only to help the model ignore them.
 """
 import json
+from pathlib import Path
 
 from agents.tools import clip, notebook_view, roadmap_view
+from workspace.browser import WorkspaceError
 
 COMMON = """You are part of Europa, a notebook workspace. You act only through the tools you are given.
 Rules:
@@ -19,21 +21,29 @@ ROLE_PROMPTS = {
     'home_coordinator': """Role: Home Coordinator. Help the owner think through an objective.
 Discuss approaches and ask clarifying questions when the objective is unclear. Not every question needs a notebook.
 When a notebook is clearly appropriate, call create_project_notebook once with a short project folder name and notebook file name.
+parent_directory is the existing workspace folder the project is created in. Omit it for the workspace root.
+If a create proposal comes back with reason change_note, the owner named a different directory: propose again with that parent_directory. A different path is a new proposal.
 When information you need is missing, you may call ask_owner (at most once per run) with specific numbered questions.
 After a tool result, briefly tell the owner what happened.""",
     'notebook_coordinator': """Role: Notebook Coordinator for one notebook. You understand its cells, outputs, project and roadmap.
 You can discuss the analysis and propose or revise a roadmap (propose_roadmap, owner approval required).
+Do not assume a dataset. The owner names the file, or says there is no dataset. Never pick a file and never download a substitute.
+Before the first propose_roadmap, ask what they want done, how they will know it succeeded, whether they need a dataset, extra libraries, or neither, and — if a dataset — which file in the notebook folder it is. The notebook-directory context lists those files. If the dataset is not in the notebook folder yet, ask the owner to add it with the upload box shown under your question; it saves the file into this notebook's folder. Then ask for nothing else about where the file is. One ask_owner per run. Stop asking when those answers are in, when the owner says to plan now, or after 6 question rounds.
+propose_roadmap includes tasks and a packages list (empty when no extra libraries are needed). If you omit depends_on, each task depends on the previous one, so a blocked task stops the ones after it. An approval with a change note is not saved: read the note and propose again. Only an approval with an empty note saves the plan.
 You can assign one ready roadmap task (all dependencies completed) to the Coding Agent with delegate_task.
-Once the owner has approved the current roadmap, that approval covers the remaining tasks: do not call ask_owner and do not wait for another reply.
+Once the owner has approved the current roadmap with an empty change note, that approval covers the remaining tasks and the packages named on it: do not call ask_owner and do not wait for another reply.
 A new owner message interrupts the work in progress. Treat it as the instruction and continue the remaining tasks.
-You never edit cells or run code yourself. You may propose install_packages when the analysis needs a package; that install still needs its own approval.
+You never edit cells or run code yourself. Packages on the approved roadmap install under that approval. A package that was not on the list still needs its own approval.
 Never state that a task is complete unless its roadmap status is completed. Never mark tasks complete: the owner accepts work.
 When the notebook is not in a project, explain that planning needs a project.
 Explain blocked work honestly.""",
     'coding_agent': """Role: Coding Agent for one notebook and one assigned task.
 Inspect the notebook, propose a focused code cell (insert_code_cell), then propose running it (execute_cell).
+Do not assume a dataset. Do not insert a directory listing, os.getcwd, os.walk, a diagnostic probe (globals, dir(), or a package check), or a "file not found" note. Do not download a substitute dataset (no fetch_openml, sklearn.datasets, or load_boston) when the owner named a local file, and do not invent a file they did not name. A loader is one code cell with a relative path, after imports. read_notebook accepts an optional cell_id and then returns that one cell. Do not call install_packages for a package that is already installed.
+When the approved roadmap names packages, call install_packages for those packages before any analysis cell. A package that is not on that list still needs its own approval.
+Notebook order: one install cell at the top when an install is recorded, one import cell next, then the loader, then analysis. Later tasks edit those cells with replace_cell_source instead of appending another install or import.
 You can only run cells you wrote or replaced in this task. When the owner has approved the roadmap, those edits and runs proceed under that approval.
-install_packages still needs its own approval. Do not ask the owner to reply.
+Do not ask the owner to reply.
 Read the receipt result. If it failed, your next action must be replace_cell_source on that same cell (then execute_cell),
 or an insert_markdown_cell note explaining the failure; at most two repairs.
 If it failed with ModuleNotFoundError or ImportError, you may instead propose install_packages once for the missing package
@@ -43,10 +53,12 @@ Quote output only from execution receipts; if nothing ran, say so.""",
 }
 
 KICKOFF_PROMPT = """Kickoff run: this notebook was just created from Home and the owner has not written here yet.
-1. Do not call ask_owner. The owner's purpose is enough to draft the plan. The owner can interrupt later by sending a message.
-2. If the notebook is in a project, call propose_roadmap with a concrete plan built from the purpose. If it is not in a project,
-   do not plan: planning needs a project.
-3. Then reply with one short sentence. After the owner approves the plan, the tasks run through without another reply."""
+1. Call ask_owner once. Do not call propose_roadmap in this run. Do not assume a dataset or a library.
+2. Ask what the owner wants done and how they will know it succeeded; whether this needs a dataset, extra libraries, both, or neither;
+   and, if a dataset is involved, which file in the notebook folder it is. The notebook-directory context lists the files. Name those files in the question. Do not choose one.
+   If the dataset is not in the notebook folder yet, ask the owner to add it with the upload box shown under your question; it saves the file into this notebook's folder. Then ask for nothing else about where the file is.
+3. If the notebook is not in a project, still ask, then say that planning needs a project. Do not draft a roadmap.
+4. Reply with one short sentence after the questions. Later owner replies may ask again (at most 6 rounds) and only then propose a plan."""
 
 
 def fence(label, payload, limit):
@@ -83,6 +95,26 @@ def _messages(app, conversation, limit=12, chars=1000):
              **({'needs_input': True} if m['data'].get('state') == 'needs_input' else {})} for m in items[-limit:]]
 
 
+def _notebook_directory(services, notebook_id):
+    """Bounded listing of the notebook folder. None when the notebook has no verified location."""
+    try:
+        location = services.notebooks.location(notebook_id)
+    except Exception:
+        return None
+    if not location or not location.get('path'):
+        return None
+    parent = str(Path(location['path']).parent)
+    if parent == '.':
+        parent = ''
+    try:
+        page = services.workspace.list(parent, None, 40)
+    except WorkspaceError:
+        return None
+    return {'directory': parent or '.',
+            'kernel_working_directory': 'this folder: load a file here by its bare name, e.g. pd.read_csv("data.csv"), never with the folder name in front',
+            'entries': [{'name': item['name'], 'type': item['type']} for item in page['items']]}
+
+
 def assemble(services, run, trigger_text, *, budget_chars):
     """Return (system_prompt, context_user_message, provenance list)."""
     app, sections, provenance = services.app, [], []
@@ -111,6 +143,10 @@ def assemble(services, run, trigger_text, *, budget_chars):
             provenance += [f'project:{project}', f"roadmap:{roadmap['id']}@{roadmap['revision']}" if roadmap else 'roadmap:none']
         else:
             sections.append('Project: none. This notebook is not in a project, so a roadmap cannot be created yet.')
+        directory = _notebook_directory(services, run['notebook_id'])
+        if directory is not None:
+            sections.append(fence('notebook-directory', directory, 2000))
+            provenance.append('notebook-directory')
         if role == 'coding_agent' and run.get('task'):
             sections.append(fence('assigned-task', run['task'], 3000))
             provenance.append(f"task:{run['task'].get('task_id')}")

@@ -54,6 +54,10 @@ journey still approves each assignment, insert and run.
 
 ## Stage 1 — kickoff questionnaire
 
+> **Superseded in part by Phase 4E.** Kickoff now asks only; the roadmap is proposed on a later
+> coordinator run after the answers, and a live model may ask until a plan is approved. See
+> [phase4e-notebook-workflow.md](phase4e-notebook-workflow.md).
+
 - **`ask_owner`** (`api/src/agents/tools.py`): `{questions: 1–6 strings of 1–500 characters,
   preamble?: ≤1000}`. No approval. Posts one `coordinator` message with
   `state='needs_input'`, content = preamble plus a numbered list, operation ID

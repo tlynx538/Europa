@@ -43,6 +43,29 @@ async def create_notebook(request: Request, body: CreateBody):
     return await run_in_threadpool(open_notebook, request, body, True)
 
 
+UPLOAD_LIMIT = 512 * 1024 * 1024
+
+
+@router.put('/workspace/notebooks/{notebook}/files/{name}', status_code=201)
+async def upload_notebook_file(request: Request, notebook: str, name: str):
+    """Put a file (such as a dataset) next to a notebook. The body is the raw file."""
+    from workspace.browser import WorkspaceError
+    declared = request.headers.get('content-length')
+    if declared is not None and (not declared.isdigit() or int(declared) > UPLOAD_LIMIT):
+        raise WorkspaceError(413, 'File is larger than 512 MiB')
+    location = await run_in_threadpool(request.app.state.notebook_store.location, notebook)
+    if not location or not location.get('path'):
+        raise WorkspaceError(404, 'Notebook has no workspace folder')
+    directory = location['path'].rpartition('/')[0]
+    body, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > UPLOAD_LIMIT:
+            raise WorkspaceError(413, 'File is larger than 512 MiB')
+        body.append(chunk)
+    return await run_in_threadpool(request.app.state.workspace.create_file, directory, name, body)
+
+
 @router.get('/workspace/notebooks/{notebook}/location')
 async def notebook_location(request: Request, notebook: str):
     return await run_in_threadpool(request.app.state.notebook_store.location, notebook)

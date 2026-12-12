@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { HeaderSlot, SidePanel, usePanels } from './Layout'
 import { TaskEditor } from './TaskEditor'
 import { all, change, pendingMutation, retryMutation, rawTask, type RecordData, type Project, type Roadmap, type Conversation, type Message, type Comment, type Activity, type Task, type TaskView } from './applicationApi'
@@ -7,13 +7,32 @@ import type { Navigate } from './Navigation'
 import { projectConversation } from './conversationProjection'
 import { ConversationComposer, clearSentDraft, type CellReference } from './ConversationComposer'
 import { InlineCommentComposer, clearSentCommentDraft } from './InlineCommentComposer'
-import { agentStatus, assignTask, pendingAgent, retryAgent, scopes, startRun, terminalRunStates, unknownOutcome, type RunView } from './agentApi'
-import { AgentRunPanel, useAgentRuns } from './AgentRun'
+import { activeRunStates, agentStatus, assignTask, cancelRun, pendingAgent, retryAgent, scopes, startRun, terminalRunStates, unknownOutcome, type RunView } from './agentApi'
+import { AgentRunPanel, activityLine, linkedCell, toolLabel, useAgentRuns } from './AgentRun'
 import { AgentText } from './AgentText'
+import { NotebookThread, RunWorkLog, ThreadMessageBody, WorkingLine, type ThreadItem } from './NotebookThread'
 import type { Output } from './Output'
 import { consumeKickoffFocus, editingCell, kickoffFocusPending, openQuestion } from './kickoffFocus'
 
 const askKey = 'europa.agent.ask'
+const CELL_CHANGES = ['insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell']
+
+/** Saves a file (such as a dataset) into the notebook's own folder. Never replaces an existing file. */
+function DatasetUpload({ notebookId }: { notebookId: string }) {
+  const [status, setStatus] = useState(''), [busy, setBusy] = useState(false)
+  const upload = async (file: File) => {
+    setBusy(true); setStatus('')
+    try {
+      const response = await fetch(`/api/workspace/notebooks/${encodeURIComponent(notebookId)}/files/${encodeURIComponent(file.name)}`,
+        { method: 'PUT', body: file, headers: { 'Content-Type': 'application/octet-stream' } })
+      if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail ?? response.statusText)
+      setStatus(`Saved ${file.name} in the notebook folder. Reply with its name.`)
+    } catch (e) { setStatus(`Upload failed: ${e instanceof Error ? e.message : String(e)}`) } finally { setBusy(false) }
+  }
+  return <div className="dataset-upload"><label>Upload a file to this notebook's folder <input type="file" disabled={busy}
+    onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = '' }} /></label>
+    {status && <p role="status">{status}</p>}</div>
+}
 const UNKNOWN_START = 'Starting the Coordinator has an unknown outcome.'
 const ANSWER_PLACEHOLDER = "Answer the Coordinator's questions…"
 
@@ -190,6 +209,16 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     if (currentProject.current) void loadProject(currentProject.current).catch(e => setError(String(e)))
   }, [loadProject])
   const { runs, error: runsError, refresh: refreshRuns } = useAgentRuns(conversationId, agentEnabled, onRunsChanged)
+  const [stoppingAgent, setStoppingAgent] = useState(false)
+  const followedCell = useRef('')
+  const working = activityLine(runs)
+  const activeRun = [...runs].reverse().find(run => activeRunStates.includes(run.state))
+  useEffect(() => {
+    const cell = linkedCell(runs)
+    if (!cell || cell === followedCell.current || !notebookId) return
+    followedCell.current = cell
+    void jump(notebookId, cell)
+  }, [runs, notebookId])
   const startFailed = (e: unknown) => {
     if (unknownOutcome(e)) { setRunUnknown(true); setRunError('') }
     else { setRunUnknown(false); setRunError(`The Coordinator could not start: ${e instanceof Error ? e.message : String(e)}`) }
@@ -278,10 +307,11 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
       if (!editingCell()) document.querySelector<HTMLTextAreaElement>('.message-composer textarea')?.focus({ preventScroll: true })
     })
   }, [notebookId, question?.id, messagesLoaded])
+  const workLog = (r: RunView) => <RunWorkLog runId={r.id} label={toolLabel} />
   const runPanels = (message: RecordData<Message>) => {
     const own = runs.filter(r => !r.parent_run_id && runAnchor(r) === message.id)
     return own.length > 0 && <div className="agent-stream">{own.map(r => <AgentRunPanel key={r.id} run={r} onChanged={runsChanged}
-      onRevealCell={cell => void jump(notebookId, cell)} children={runs.filter(child => child.parent_run_id === r.id)} guard={editGuard} />)}</div>
+      onRevealCell={cell => void jump(notebookId, cell)} children={runs.filter(child => child.parent_run_id === r.id)} guard={editGuard} quiet workLog={workLog} />)}</div>
   }
   const retryPending = async () => {
     const operation = pendingMutation()
@@ -299,7 +329,27 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   }
   const projection = projectConversation(notebookId ?? '', project?.id ?? '', cells.map(c => c.id), conversation ?? undefined, messages, member ? comments : [])
   const messageView = (m: RecordData<Message>, scope?: string) => <Fragment key={m.id}>{messageArticle(m, scope)}{runPanels(m)}</Fragment>
-  const messageArticle = (m: RecordData<Message>, scope?: string) => <article data-author={m.data.author_role} className={`message ${m.data.parent_id ? 'reply' : ''}`} id={`message-${m.id}`} key={m.id}><div className="message-meta"><strong>{m.data.author_role}{m.data.state === 'needs_input' && m.data.author_role !== 'coordinator' ? ' · Needs input' : ''}</strong>{m.data.state === 'needs_input' && m.data.author_role === 'coordinator' && <span className="needs-input-badge">Needs your input</span>}<time dateTime={new Date(m.created_at * 1000).toISOString()} title={new Date(m.created_at * 1000).toLocaleString()}>{new Date(m.created_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time></div>{scope && <small>{scope}</small>}{m.data.cell_id && <small>{cellLabel(m.data.cell_id)} reference{!cells.some(c => c.id === m.data.cell_id) ? ' · historical missing cell' : ''}</small>}{m.data.parent_id && <a href={`#message-${m.data.parent_id}`}>In reply to message</a>}<AgentText author={m.data.author_role} content={m.data.content} source={cells.find(c => c.id === m.data.cell_id)?.source} outputs={cells.find(c => c.id === m.data.cell_id)?.outputs} /><button onClick={() => setReply(m.id)}>Reply to message</button></article>
+  // Agent narration (status notes, empty replies, Coding Agent turns that changed no cell) folds into one
+  // closed "Agent activity" line per stretch. A message whose run waits for approval always stays visible.
+  const quietMessage = (m: RecordData<Message>) => {
+    if (!agentEnabled || m.data.author_role === 'user') return false
+    if (runs.some(r => (r.trigger_message_id === m.id || runAnchor(r) === m.id) && r.approvals.some(a => a.state === 'pending'))) return false
+    if (m.data.author_role === 'system/tool' || m.data.content.startsWith('(No reply was produced.)')) return true
+    if (m.data.author_role !== 'coding_agent') return false
+    const run = runs.find(r => r.result?.message_id === m.id)
+    return !run?.tool_calls.some(c => CELL_CHANGES.includes(c.name) && c.state === 'succeeded')
+  }
+  const stream = (list: RecordData<Message>[], scope?: string) => {
+    const out: ReactNode[] = []
+    for (let i = 0; i < list.length;) {
+      if (!quietMessage(list[i])) { out.push(messageView(list[i], scope)); i++; continue }
+      const group: RecordData<Message>[] = []
+      while (i < list.length && quietMessage(list[i])) group.push(list[i++])
+      out.push(<details className="agent-quiet" key={`quiet-${group[0].id}`}><summary>Agent activity · {group.length}</summary>{group.map(m => messageView(m, scope))}</details>)
+    }
+    return out
+  }
+  const messageArticle = (m: RecordData<Message>, scope?: string) => <article data-author={m.data.author_role} data-needs-input={m.data.state === 'needs_input' ? 'true' : undefined} className={`message ${m.data.parent_id ? 'reply' : ''}`} id={`message-${m.id}`} key={m.id}><div className="message-meta"><strong>{m.data.author_role}{m.data.state === 'needs_input' && m.data.author_role !== 'coordinator' ? ' · Needs input' : ''}</strong><time dateTime={new Date(m.created_at * 1000).toISOString()} title={new Date(m.created_at * 1000).toLocaleString()}>{new Date(m.created_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time></div>{scope && <small>{scope}</small>}{m.data.cell_id && <small>{cellLabel(m.data.cell_id)} reference{!cells.some(c => c.id === m.data.cell_id) ? ' · historical missing cell' : ''}</small>}{m.data.parent_id && <a href={`#message-${m.data.parent_id}`}>In reply to message</a>}<AgentText author={m.data.author_role} content={m.data.content} body={<ThreadMessageBody id={m.id} author={m.data.author_role} />} source={cells.find(c => c.id === m.data.cell_id)?.source} outputs={cells.find(c => c.id === m.data.cell_id)?.outputs} />{question?.id === m.id && notebookId && <DatasetUpload notebookId={notebookId} />}<button onClick={() => setReply(m.id)}>Reply to message</button></article>
   const commentMeta = (record: RecordData<Comment>) => <div className="message-meta"><strong>{record.data.author_role}</strong><time dateTime={new Date(record.created_at * 1000).toISOString()} title={new Date(record.created_at * 1000).toLocaleString()}>{new Date(record.created_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time></div>
   const commentView = (root: RecordData<Comment>) => <article className="message cell-comment" tabIndex={-1} data-comment-cell={root.data.cell_id} key={root.id}>
     <div className="comment-anchor"><button disabled={root.data.anchor_status === 'orphaned' || !cells.some(c => c.id === root.data.cell_id)} onClick={() => void jump(notebookId, root.data.cell_id)}>{cellLabel(root.data.cell_id)} · <span className={`badge ${root.data.anchor_status}`}>{root.data.anchor_status === 'orphaned' ? 'Missing cell' : root.data.anchor_status}</span></button>{commentMeta(root)}</div><p>{root.data.content}</p>
@@ -307,17 +357,25 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     {comments.filter(c => c.data.thread_id === root.id && c.id !== root.id).map(c => <div className="comment-reply" key={c.id}>{commentMeta(c)}<p>{c.data.content}</p></div>)}
     {commentForm(root.data.cell_id, root.id)}
   </article>
+  const threadItems = useMemo((): ThreadItem[] => messages.map(message => ({
+    id: message.id, author: message.data.author_role, content: message.data.content, createdAt: message.created_at,
+  })), [messages])
+  const stopActive = () => {
+    if (!activeRun) return
+    setStoppingAgent(true)
+    void cancelRun(activeRun.id).then(() => refreshRuns()).catch(e => setRunError(`Stopping has an unknown outcome: ${e instanceof Error ? e.message : String(e)}`)).finally(() => setStoppingAgent(false))
+  }
   const canvas: Canvas = {
-    beforeCells: <div className="stream-messages">{projection.beforeCells.map(m => messageView(m))}</div>,
-    afterCell: id => <div className="cell-conversation" key={`discussion-${id}`}>{projection.cells[id]?.messages.map(m => messageView(m))}{projection.cells[id]?.comments.map(commentView)}{member && selectedCell === id && <button className="comment-cell-action" disabled={busy || pending} onClick={() => openComment(id, null)}>Comment on cell</button>}{commentForm(id, null)}</div>,
+    beforeCells: <div className="stream-messages">{stream(projection.beforeCells)}</div>,
+    afterCell: id => <div className="cell-conversation" key={`discussion-${id}`}>{stream(projection.cells[id]?.messages ?? [])}{projection.cells[id]?.comments.map(commentView)}{member && selectedCell === id && <button className="comment-cell-action" disabled={busy || pending} onClick={() => openComment(id, null)}>Comment on cell</button>}{commentForm(id, null)}</div>,
     discussCell: id => { const cell = cells.find(c => c.id === id); if (cell && revision !== undefined && notebookId && conversation) { setReference({ id, source: cell.source ?? '', revision, notebook: notebookId, conversation: conversation.id }); requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('.message-composer textarea')?.focus()) } },
     history: <section className="canvas-conversation" aria-label="Conversation notices">
       {!conversation && !canonicalError && <p role="status">Loading conversation…</p>}
       {canonicalError && <div role="alert" className="alert">{canonicalError} <button onClick={retryCanonical}>Retry conversation</button></div>}
       {conversation && !messagesLoaded && !canonicalError && <p role="status">Loading messages…</p>}
-      {projection.general.map(m => messageView(m))}
-      {projection.orphanMessages.map(m => messageView(m, 'Missing cell reference · historical message'))}
-      {projection.orphanPlacement.map(m => messageView(m, 'Missing placement cell · historical message'))}
+      {stream(projection.general)}
+      {stream(projection.orphanMessages, 'Missing cell reference · historical message')}
+      {stream(projection.orphanPlacement, 'Missing placement cell · historical message')}
       {projection.orphanComments.length > 0 && <section aria-label="Comments on missing cells"><h3>Comments on missing cells</h3>{projection.orphanComments.map(commentView)}</section>}
       {legacy.length > 0 && <section className="legacy-history" aria-label="Historical notebook conversations"><h3>Historical notebook conversations · read-only</h3>{legacy.map(({ conversation: thread, messages: history }) => <div key={thread.id}><h4>{thread.data.title} · {thread.id}</h4>{history.filter(m => (!m.notebook_id || m.notebook_id === notebookId) && (!m.data.notebook_id || m.data.notebook_id === notebookId)).map(m => <article className="message" data-author={m.data.author_role} key={m.id}><strong>{m.data.author_role}</strong><small> · {m.id}</small>{m.data.cell_id && <small> · {cellLabel(m.data.cell_id)}{!cells.some(c => c.id === m.data.cell_id) ? ' · Missing cell reference' : ''}</small>}<p>{m.data.content}</p></article>)}</div>)}</section>}
 
@@ -327,10 +385,11 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
       {conversation && agentEnabled && <label className="agent-ask"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(askKey, event.target.checked ? '1' : '0') }} />Ask Coordinator</label>}
       {conversation && agentEnabled && runUnknown && <p role="alert" className="agent-warning agent-stream-alert">{UNKNOWN_START} <button type="button" disabled={runBusy} onClick={() => void retryRun()}>Retry</button></p>}
       {conversation && agentEnabled && (runError || runsError) && <p role="alert" className="agent-error agent-stream-alert">{runError || runsError}</p>}
-      {conversation && <ConversationComposer key={`${notebookId}.${conversation.id}`} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
+      {conversation && working && <WorkingLine />}
+      {conversation && <ConversationComposer key={`${notebookId}.${conversation.id}`} stop={activeRun ? { busy: stoppingAgent, onStop: stopActive } : null} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
 
   }
-  return <div className="workspace">{renderNotebook?.(canvas)}{contextNotice && <HeaderSlot><small className="context-note">{contextNotice}</small></HeaderSlot>}<SidePanel side="left"><h2>Roadmap</h2>
+  return <div className="workspace">{renderNotebook && <NotebookThread items={threadItems} runs={runs} activity={working} onCancel={stopActive}>{renderNotebook(canvas)}</NotebookThread>}{contextNotice && <HeaderSlot><small className="context-note">{contextNotice}</small></HeaderSlot>}<SidePanel side="left"><h2>Roadmap</h2>
       {error && <p role="alert" className="alert">{error}</p>}
       {pending && <div className="alert"><p>An operation has an unknown outcome. Retry the identical operation safely; no new operation ID will be created.</p><button disabled={busy || retryWaiting} onClick={() => void run(retryPending, pendingMutation()?.path !== `/conversations/${conversation?.id}/messages`)}>Retry pending operation</button></div>}
       {!project && <div className="roadmap-empty"><p className="muted">Link this notebook to a project to plan work.</p><button onClick={panels.openSettings}>Open Project settings</button></div>}

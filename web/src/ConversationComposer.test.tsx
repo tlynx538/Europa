@@ -56,3 +56,11 @@ it('never adopts a draft from another notebook', () => {
   render(<ConversationComposer {...props} conversationId="canonical" />)
   expect((screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement).value).toBe('')
 })
+
+it('replaces Send with Stop while a run is active', () => {
+  const onStop = vi.fn()
+  render(<ConversationComposer {...props} stop={{ onStop }} />)
+  expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  expect(onStop).toHaveBeenCalledTimes(1)
+})

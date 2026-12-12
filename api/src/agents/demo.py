@@ -25,15 +25,14 @@ take a separate branch; rules apply in this order:
 
 Phase 4D Stage 1 adds two Notebook Coordinator behaviours:
 - kickoff runs (the trusted system prompt contains "Kickoff run:") call ask_owner
-  with five questions naming the purpose's key subject; after that result a
-  project notebook gets a draft propose_roadmap (Markov tasks when the purpose
-  mentions Markov, generic tasks otherwise) and then one short sentence; a
-  standalone notebook gets one short sentence saying planning needs a project;
-- answers: when the newest needs_input coordinator message in the fenced
-  conversation has no owner message after it except the current one, and the
-  message is not a status request, the message is treated as an answer and a
-  propose_roadmap revision of the current roadmap (or a fresh draft when none
-  was saved) adds one task titled from the answer. This rule runs before rule 2.
+  once and stop. They do not propose a roadmap and they do not choose a dataset.
+  Questions name the purpose's subject, ask whether a dataset or libraries are
+  needed, and list files already in the notebook folder;
+- a later owner answer proposes a roadmap only when it names the goal and either
+  "no dataset" or a file in that folder, or says to plan now, or six question
+  rounds have already been asked. Otherwise the coordinator asks again;
+- a propose_roadmap result with reason change_note does not report success. It
+  proposes the plan again with the note. An empty approval is what saves it.
 
 Phase 4D Stage 2:
 - Coding Agent runs (system prompt contains "Role: Coding Agent") propose one
@@ -218,6 +217,25 @@ def _propose(text, context, roadmap):
     return _call('propose_roadmap', note, arguments)
 
 
+def revise_from_note(previous, note):
+    """A new proposal. The approved binding is not edited."""
+    base = dict(previous or {})
+    tasks = [dict(task) for task in base.get('tasks') or []]
+    keys = {task.get('key') for task in tasks}
+    key = 'change'
+    while key in keys:
+        key += '-n'
+    previous_key = tasks[-1]['key'] if tasks else None
+    tasks.append({'key': key, 'title': clip_title(f"Apply the owner's change: {note}"),
+                  'acceptance_criteria': [clip_title(f'The plan reflects: {note}')],
+                  'depends_on': [previous_key] if previous_key else []})
+    base['tasks'] = tasks
+    base['packages'] = list(base.get('packages') or [])
+    base['rationale'] = clip_title(f'Owner change note: {note}', 2000)
+    base.setdefault('objective', 'Plan the work in this notebook')
+    return base
+
+
 def plan_report(result):
     status, summary = result.get('status', 'ok'), (result.get('summary') or '').strip()
     if status == 'ok':
@@ -270,13 +288,41 @@ def subject(purpose):
     return ' '.join(words[:MAX_WORDS]) or 'this notebook'
 
 
-def kickoff_questions(purpose):
+def notebook_files(context):
+    """File names in the fenced notebook-directory listing. Empty when it is missing."""
+    body = _fenced(context, 'notebook-directory')
+    try:
+        data = json.loads(body) if body else {}
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict):
+        return []
+    return [item['name'] for item in data.get('entries') or []
+            if isinstance(item, dict) and item.get('type') == 'file' and isinstance(item.get('name'), str)]
+
+
+def kickoff_questions(purpose, files=()):
     topic = subject(purpose)
-    return [f'What do you want to achieve with the {topic}, and how will you know the notebook succeeded?',
-            f'What data should the {topic} work use: a file, an API, or data we simulate here?',
-            f'What outputs do you expect from the {topic} analysis: plots, tables, a model or a written summary?',
-            f'Are there constraints on time, tools or libraries for the {topic} work?',
-            f'What do you already know about the {topic}, so I can skip or explain the basics?']
+    listed = ', '.join(files) if files else 'none yet'
+    return [f'What do you want done with the {topic}, and how will you know it succeeded?',
+            'Does this need a dataset, extra libraries, both, or neither?',
+            f'If it needs a dataset, which file already in this notebook folder should be used? '
+            f'Files here: {listed}. I will not choose or assume a dataset, and I will not download a substitute.']
+
+
+def question_rounds(context):
+    return sum(1 for item in _history(context) if isinstance(item, dict) and item.get('needs_input'))
+
+
+def ready_to_plan(text, files):
+    """True when the owner named a goal and either no dataset or a file in the folder, or said to plan now."""
+    lowered = ' '.join((text or '').lower().split())
+    if 'plan now' in lowered:
+        return True
+    names_file = any(name.lower() in lowered for name in files if name)
+    no_dataset = 'no dataset' in lowered or 'no data file' in lowered or 'without a dataset' in lowered
+    has_goal = len(lowered.split()) >= 4
+    return has_goal and (names_file or no_dataset)
 
 
 def _history(context):
@@ -350,24 +396,16 @@ def kickoff_turn(messages, available, text, context, standalone):
     if result is None:
         if 'ask_owner' not in available:
             return ModelResponse(content='The notebook is ready. Tell me what you want to do first.', finish_reason='stop')
-        return _call('ask_owner', 'A few questions before we start.', {
-            'preamble': f'Before we start on the {subject(purpose)}, a few questions:', 'questions': kickoff_questions(purpose)})
+        return _call('ask_owner', 'A few questions before we start. I will not choose a dataset.', {
+            'preamble': f'Before we start on the {subject(purpose)}, a few questions:',
+            'questions': kickoff_questions(purpose, notebook_files(context))})
     tool = _last_tool(messages)
     if tool == 'ask_owner':
         if standalone or 'propose_roadmap' not in available:
             return ModelResponse(finish_reason='stop', content=(
                 'Please answer the questions above. Planning needs a project, and this notebook is not in one, so I did not draft a roadmap.'))
-        found, roadmap = _roadmap_from_context(context)
-        arguments, kept, added = plan_arguments(PURPOSE_PREFIX.sub('', purpose), context, roadmap if found else None)
-        return _call('propose_roadmap', (
-            f'This is a draft roadmap with {added} tasks built from your purpose: '
-            + ' → '.join(t['title'] for t in arguments['tasks'][kept:])
-            + '. Your answers can refine it; nothing is saved until you approve it.'),
-            {**arguments, 'rationale': 'Draft built from the purpose; answers to the questions can refine it. Deterministic demo (not an LLM).'})
-    if tool == 'propose_roadmap':
-        if result.get('status', 'ok') == 'ok':
-            return ModelResponse(finish_reason='stop', content='Saved the draft roadmap; answer the questions above and I will refine it.')
-        return ModelResponse(finish_reason='stop', content='The draft was not saved; answer the questions above and I will propose a plan.')
+        return ModelResponse(finish_reason='stop', content=(
+            'Please answer the questions above. I will not choose a dataset or propose a plan until you answer.'))
     return ModelResponse(content='Please answer the questions above.', finish_reason='stop')
 
 
@@ -514,6 +552,13 @@ def notebook_turn(messages, available):
     result = _result(messages)
     if result is not None:
         tool = _last_tool(messages)
+        if tool == 'propose_roadmap' and result.get('reason') == 'change_note':
+            calls = _calls_made(messages, 'propose_roadmap')
+            previous = json.loads(calls[-1]['arguments'] or '{}') if calls else None
+            note = result.get('changes') or ''
+            return _call('propose_roadmap',
+                         'Revising the plan from your note. Nothing is saved until you approve it with an empty note.',
+                         revise_from_note(previous, note))
         if tool == 'propose_roadmap':
             return ModelResponse(content=plan_report(result), finish_reason='stop')
         if tool == 'read_roadmap' and answering and result.get('status') == 'ok' and (result.get('data') or {}).get('project_id'):
@@ -525,6 +570,11 @@ def notebook_turn(messages, available):
             return ModelResponse(content=status_report(result), finish_reason='stop')
         return ModelResponse(content=(result.get('summary') or 'Done.').strip(), finish_reason='stop')
     if answering:
+        files = notebook_files(context)
+        if not ready_to_plan(text, files) and question_rounds(context) < 6 and 'ask_owner' in available:
+            return _call('ask_owner', 'One more question before a plan. I will not assume a dataset.', {
+                'preamble': 'A follow-up before I propose a plan:',
+                'questions': kickoff_questions(text, files)})
         found, roadmap = _roadmap_from_context(context)
         if not found:  # Context was truncated: read the authoritative roadmap first.
             return _call('read_roadmap', 'Reading the current roadmap before revising it with your answer.')

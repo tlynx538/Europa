@@ -15,11 +15,16 @@ from runtime.contracts import (
 
 class RuntimeSupervisor:
     def __init__(self, providers: dict[str, RuntimeProvider], *, default_provider="local",
-                 default_resources=None, admission=None, environment_resolver=None):
+                 default_resources=None, admission=None, environment_resolver=None,
+                 directory_resolver=None):
         self.providers = providers
         # Optional async `notebook_id -> (env_id, JUPYTER_PATH)` for new local runtimes only.
         # Runs outside the notebook lock so slow/failed creation never blocks interrupt/destroy.
         self.environment_resolver = environment_resolver
+        # Optional async `notebook_id -> Path` of the notebook's folder. Local kernels
+        # use it as cwd. Absent for the startup "default" gateway and for tests.
+        self.directory_resolver = directory_resolver
+        self.directories: dict[str, object] = {}
         self.environments: dict[str, str] = {}  # runtime_id -> env_id of its kernelspec
         # (notebook_id, env_id | None while resolving) -> callers resolving/provisioning it.
         self.environment_pending: dict[tuple[str, str | None], int] = {}
@@ -302,10 +307,30 @@ class RuntimeSupervisor:
                                  "Runtime generation changed outside supervisor ownership")
         return status
 
+    async def _notebook_directory(self, notebook_id):
+        """Local kernel cwd for a real notebook. None keeps the private runtime work dir."""
+        if self.directory_resolver is None or notebook_id == "default" or self.default_provider != "local":
+            return None
+        directory = await self.directory_resolver(notebook_id)
+        if directory is None:
+            raise RuntimeErrorBase("Notebook has no verified workspace location; its kernel was not started")
+        return directory
+
+    def _refuse_mismatched_directory(self, notebook_id, directory):
+        """A live kernel in another directory is left running and is not reused."""
+        if notebook_id not in self.notebooks:
+            return
+        if self.directories.get(notebook_id) != directory:
+            raise RuntimeErrorBase(
+                "Notebook kernel is running in a different directory; restart it to use the notebook folder")
+
     async def client_for(self, notebook_id="default", *, resource_profile=None):
+        directory = await self._notebook_directory(notebook_id)
+        self._refuse_mismatched_directory(notebook_id, directory)
         handle = await self.ensure(RuntimeSpec(notebook_id, provider=self.default_provider,
                                               resources=self.default_resources if resource_profile is None else None,
-                                              resource_profile=resource_profile))
+                                              resource_profile=resource_profile, working_directory=directory))
+        self.directories[notebook_id] = directory
         return self._clients[handle.runtime_id]
 
     async def destroy_notebook(self, notebook_id):

@@ -28,6 +28,8 @@ class Decision(Body):
     operation_id: OperationId
     decision: Literal['approve', 'deny', 'repropose']
     digest: str = Field(pattern=r'^[a-f0-9]{64}$')
+    # A non-empty note on Approve does not approve. The proposal is sent back and nothing is saved.
+    changes: str = Field(default='', max_length=2000)
 
 
 class Operation(Body):
@@ -144,5 +146,6 @@ async def cancel(run_id: str, request: Request, body: Operation):
 @router.post('/approvals/{approval_id}')
 async def decide(approval_id: str, request: Request, body: Decision):
     rt = runtime(request)
-    approval = await rt.decide(approval_id, operation_id=body.operation_id, decision=body.decision, digest_value=body.digest)
+    approval = await rt.decide(approval_id, operation_id=body.operation_id, decision=body.decision,
+                               digest_value=body.digest, changes=body.changes)
     return {key: approval[key] for key in ('id', 'run_id', 'state', 'decided_at')}
