@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Working on Europa — Europa docs</title>
+<meta name="description" content="Develop Europa: code layout, live-reloading UI, tests, and how the website is published.">
+<link rel="canonical" href="https://europa.vjaiwantx.co/docs/develop/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Europa">
+<meta property="og:title" content="Working on Europa — Europa docs">
+<meta property="og:description" content="Develop Europa: code layout, live-reloading UI, tests, and how the website is published.">
+<meta property="og:url" content="https://europa.vjaiwantx.co/docs/develop/">
+<meta property="og:image" content="https://europa.vjaiwantx.co/assets/screens/home-dark.png">
+<meta name="theme-color" content="#1a1a19">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,300..600;1,300..400&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="/assets/site.css">
+<script>try{if(localStorage.getItem('europa.site.theme')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<script src="/assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="currentColor"/><g fill="none" stroke="var(--bg)" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 12.5c6 2.6 15 3 25 -.4"/><path d="M3.5 19.5c8 1.8 17 1.4 25-2.6"/><path d="M11 4c3 9 3.2 16.5 0 24"/></g></svg><span>Europa</span></a>
+    <nav class="site-nav" id="site-nav" aria-label="Main">
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="/docs/install/">Install</a>
+      <a href="/docs/assistant/">Assistant</a>
+      <a href="/docs/faq/">FAQ</a>
+      <a href="https://github.com/tlynx538/Europa">GitHub<span class="ext" aria-hidden="true">↗</span></a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-button theme-toggle" type="button" aria-label="Switch to light theme"><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu <span class="nav-toggle-sign" aria-hidden="true">+</span></button>
+    </div>
+  </div>
+</header>
+<div class="meta-row"><div class="wrap"><span><a href="/docs/">Docs</a> / Working on Europa</span><span>Europa · Beta</span></div></div>
+<main id="main" class="wrap docs-layout">
+  <nav class="docs-nav" aria-label="Docs">
+    <h2>Documentation</h2>
+    <ol>
+        <li><a href="/docs/">Overview</a></li>
+        <li><a href="/docs/install/">Install and run</a></li>
+        <li><a href="/docs/assistant/">Set up the Assistant</a></li>
+        <li><a href="/docs/using/">Using Europa</a></li>
+        <li><a href="/docs/how-it-works/">How it works</a></li>
+        <li><a href="/docs/develop/" aria-current="page">Working on Europa</a></li>
+        <li><a href="/docs/faq/">FAQ and safety</a></li>
+    </ol>
+  </nav>
+  <article class="doc">
+    <h1>Working on <em>Europa.</em></h1>
+    <p class="lede">Europa is open source under the BSD 3-Clause license. Here is how the code is laid out, how to run it while you change it, and how to check your work.</p>
+
+    <h2>Where things are</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Folder</th><th scope="col">What is in it</th></tr></thead>
+      <tbody>
+        <tr><td><code>api/src</code></td><td>The Python server.</td></tr>
+        <tr><td><code>web/</code></td><td>The React web app.</td></tr>
+        <tr><td><code>tests/</code></td><td>Python tests.</td></tr>
+        <tr><td><code>containerd-bridge/</code>, <code>gateway/</code>, <code>runtime-image/</code></td><td>Optional container runtime pieces.</td></tr>
+        <tr><td><code>docs/engineering/</code></td><td>Design notes and test reports.</td></tr>
+        <tr><td><code>site/</code></td><td>This website: plain HTML, one stylesheet, one script.</td></tr>
+      </tbody>
+    </table></div>
+
+    <h2>Run it while you work</h2>
+    <p>Follow the <a href="/docs/install/">install guide</a> first. Then start the server on port 8000 as usual, and in a second terminal start the live-reloading web app:</p>
+    <pre><code>cd web &amp;&amp; npm run dev</code></pre>
+    <p>This serves the web app on <code>127.0.0.1</code> and passes requests for <code>/api</code> to the server on port 8000. Open the address it prints.</p>
+
+    <h2>Check your work</h2>
+    <p>Run the Python tests:</p>
+    <pre><code>.venv/bin/python -m pytest -q</code></pre>
+    <p>Run the web app tests and build:</p>
+    <pre><code>cd web &amp;&amp; npm test &amp;&amp; npm run build</code></pre>
+    <p>Some tests are opt-in because they need more setup:</p>
+    <ul>
+      <li><code>.venv/bin/python -m pytest -q --run-local-gateway</code> runs the tests that start real Python engines.</li>
+      <li><code>cd web && npm run test:browser</code> runs the browser tests. They need Chrome.</li>
+      <li>Container tests need approved Linux machines; read the <a href="https://github.com/tlynx538/Europa/blob/main/docs/engineering/containerd-provider.md">container notes<span class="ext" aria-hidden="true">↗</span></a> first.</li>
+    </ul>
+
+    <h2>Before you start</h2>
+    <ul>
+      <li>Contributors and AI coding tools start with <a href="https://github.com/tlynx538/Europa/blob/main/AGENTS.md">AGENTS.md<span class="ext" aria-hidden="true">↗</span></a>.</li>
+      <li>Design notes and test reports are in <a href="https://github.com/tlynx538/Europa/tree/main/docs/engineering">docs/engineering<span class="ext" aria-hidden="true">↗</span></a>.</li>
+      <li>Europa is licensed under <a href="https://github.com/tlynx538/Europa/blob/main/LICENSE">BSD 3-Clause<span class="ext" aria-hidden="true">↗</span></a>.</li>
+    </ul>
+
+    <h2 id="publishing">Publishing this website</h2>
+    <p>This website lives in <code>site/</code> and is published by GitHub Pages at <a href="https://europa.vjaiwantx.co/">europa.vjaiwantx.co</a>.</p>
+    <ul>
+      <li><strong>Automatic deploys.</strong> The workflow in <code>.github/workflows/pages.yml</code> publishes <code>site/</code> on every push to <code>main</code> that changes the site. You can also run it by hand from the Actions tab.</li>
+      <li><strong>DNS.</strong> Add a CNAME record for <code>europa</code> pointing to <code>tlynx538.github.io</code> at the DNS provider for <code>vjaiwantx.co</code>.</li>
+      <li><strong>Repository settings.</strong> In Settings → Pages, set Source to <strong>GitHub Actions</strong>, set Custom domain to <code>europa.vjaiwantx.co</code>, and turn on <strong>Enforce HTTPS</strong> once the certificate is ready.</li>
+    </ul>
+    <p>The site has no build step. Links start with <code>/</code> because the site is served from the root of its own domain. To preview it locally:</p>
+    <pre><code>.venv/bin/python -m http.server 8090 --bind 127.0.0.1 -d site</code></pre>
+
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="/docs/how-it-works/" rel="prev"><span>← Previous</span><strong>How it works</strong></a><a class="next" href="/docs/faq/" rel="next"><span>Next →</span><strong>FAQ and safety</strong></a></nav>
+    <p class="edit"><a href="https://github.com/tlynx538/Europa/tree/main/site/docs/develop">Edit this page on GitHub<span class="ext" aria-hidden="true">↗</span></a></p>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="currentColor"/><g fill="none" stroke="var(--bg)" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 12.5c6 2.6 15 3 25 -.4"/><path d="M3.5 19.5c8 1.8 17 1.4 25-2.6"/><path d="M11 4c3 9 3.2 16.5 0 24"/></g></svg><span>Europa</span></a>
+      <p class="footer-tag">Notebooks that think with you.</p>
+      <p><span class="badge">Beta</span></p>
+    </div>
+    <div>
+      <h2>Get started</h2>
+      <ul>
+        <li><a href="/docs/install/">Install and run</a></li>
+        <li><a href="/docs/assistant/">Set up the Assistant</a></li>
+        <li><a href="/docs/using/">Using Europa</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Learn</h2>
+      <ul>
+        <li><a href="/docs/">Docs</a></li>
+        <li><a href="/docs/how-it-works/">How it works</a></li>
+        <li><a href="/docs/faq/">FAQ and safety</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Elsewhere</h2>
+      <ul>
+        <li><a href="https://github.com/tlynx538/Europa">GitHub<span class="ext" aria-hidden="true">↗</span></a></li>
+        <li><a href="https://github.com/tlynx538/Europa/blob/main/RELEASE_NOTES.md">Release notes<span class="ext" aria-hidden="true">↗</span></a></li>
+        <li><a href="https://github.com/tlynx538/Europa/blob/main/LICENSE">License: BSD-3-Clause<span class="ext" aria-hidden="true">↗</span></a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="wrap">
+      <span>© 2026 Vinayak Jaiwant Mooliyil · Europa is in beta</span>
+      <a class="credit" href="https://www.vjaiwantx.co" target="_blank" rel="noopener noreferrer" aria-label="Vinayak Jaiwant Mooliyil's portfolio"><canvas class="credit-torus" width="88" height="88" aria-hidden="true"></canvas><span>Made by Vinayak Jaiwant Mooliyil<span class="ext" aria-hidden="true">↗</span></span></a>
+      <a href="#main">Back to top ↑</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
