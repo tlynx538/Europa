@@ -32,12 +32,12 @@ approved roadmap changes. It does not delegate, edit cells or run code (that is 
 ### 0. Read first
 
 1. `AGENTS.md` (wins over this PRD on conflict).
-2. `docs/phase4-architecture.md`, `docs/phase4-harness-design.md`, `docs/phase4b-home-coordinator.md`, `docs/phase4b-validation.md`.
-3. `docs/conversational-notebooks.md`: canonical notebook conversation, message placement,
+2. `docs/engineering/phase4-architecture.md`, `docs/engineering/phase4-harness-design.md`, `docs/engineering/phase4b-home-coordinator.md`, `docs/engineering/phase4b-validation.md`.
+3. `docs/engineering/conversational-notebooks.md`: canonical notebook conversation, message placement,
    roadmap/task contract (owner-only acceptance, evidence, progress).
-4. `docs/notebook-agent-interaction.md`: turns live inline in the notebook stream: user message,
+4. `docs/engineering/notebook-agent-interaction.md`: turns live inline in the notebook stream: user message,
    then a compact progress panel, then the reply. No separate chat sidebar.
-5. `docs/agent-prompts/phase4b-home-coordinator.md` (same conventions).
+5. `docs/engineering/agent-prompts/phase4b-home-coordinator.md` (same conventions).
 6. Code: `api/src/agents/` (`runtime.py` `_scope_for`/loop/`_complete`; `tools.py` `read_notebook`,
    `read_roadmap`, `read_execution`, `propose_roadmap`, `bind_roadmap`, `preview_roadmap`,
    `roadmap_view`, `_project_for`, `_notebook_roadmap`; `policy.py`; `context.py`; `demo.py`;
@@ -233,7 +233,7 @@ Roadmap panel shows 4 upcoming without reload; `/api/roadmaps/<id>` statuses `pe
 ("Bound to roadmap revision 1" → Approve → revision 2); J4 (propose → edit objective via API →
 Approve → conflict shown, owner objective kept); J7 (reload, Home and back, pending approval
 visible after reload; panels collapsed "Completed · N actions"). Screenshots desktop 1360×900 and
-mobile 390×844 → `docs/screenshots/phase4c/`. Scope selectors: the plan objective often repeats
+mobile 390×844 → `docs/engineering/screenshots/phase4c/`. Scope selectors: the plan objective often repeats
 the user's text; use `[data-author="user"]` and `role=region[name="Approval: …"]`.
 
 ### 7. Validation
@@ -246,13 +246,13 @@ Commands: `.venv/bin/python -m pytest -q`; `.venv/bin/python -m pytest -q --run-
 `EUROPA_CHROME=… npx playwright test -c playwright.agent.config.ts` (3 runs, all pass).
 Counts = baseline + additions. `sessions.spec.ts:41` failing is reported as a failure with
 context, never a pass, and not fixed here. Do not touch old `kernel_gateway` processes; report
-interference. Restore `docs/screenshots/phase3h/` after the Phase 3 suite. One worker, one heavy job.
+interference. Restore `docs/engineering/screenshots/phase3h/` after the Phase 3 suite. One worker, one heavy job.
 
 ### 8. Documentation
 
-`docs/phase4c-notebook-coordinator.md` (built features; roles/capabilities with delegation
+`docs/engineering/phase4c-notebook-coordinator.md` (built features; roles/capabilities with delegation
 disabled until 4D; context contents and limits; plan proposal/revision/binding rules; roadmap
-selection rule; UI integration; known limitations). `docs/phase4c-validation.md` (exact commands
+selection rule; UI integration; known limitations). `docs/engineering/phase4c-validation.md` (exact commands
 and counts, skips with reasons, screenshots, flakes, every deviation). This file. README: one short
 Notebook Coordinator paragraph. AGENTS.md: one pointer line to the 4C docs.
 

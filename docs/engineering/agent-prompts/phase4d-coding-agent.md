@@ -38,10 +38,10 @@ Never commit, merge to `main` or tag without the owner. Never force-push. Never 
 ## 1. Read first
 
 1. `AGENTS.md`, `README.md`
-2. `docs/phase4-architecture.md`, `docs/phase4-harness-design.md`, `docs/phase4b-home-coordinator.md`, `docs/phase4c-notebook-coordinator.md`, `docs/phase4c-validation.md`, `docs/agent-prompts/phase4c-notebook-coordinator.md`
-3. `docs/conversational-notebooks.md`: roadmap/task contract, owner acceptance, evidence rules, message `state`
-4. `docs/notebook-agent-interaction.md`: inline turns, progress panel, receipts as the only proof of execution
-5. Runtime: `docs/runtime-provider.md`, `docs/runtime-lifecycle.md`, `api/src/runtime/local.py`, `api/src/runtime/supervisor.py`, `api/src/notebooks/service.py`, `api/src/notebooks/store.py`
+2. `docs/engineering/phase4-architecture.md`, `docs/engineering/phase4-harness-design.md`, `docs/engineering/phase4b-home-coordinator.md`, `docs/engineering/phase4c-notebook-coordinator.md`, `docs/engineering/phase4c-validation.md`, `docs/engineering/agent-prompts/phase4c-notebook-coordinator.md`
+3. `docs/engineering/conversational-notebooks.md`: roadmap/task contract, owner acceptance, evidence rules, message `state`
+4. `docs/engineering/notebook-agent-interaction.md`: inline turns, progress panel, receipts as the only proof of execution
+5. Runtime: `docs/engineering/runtime-provider.md`, `docs/engineering/runtime-lifecycle.md`, `api/src/runtime/local.py`, `api/src/runtime/supervisor.py`, `api/src/notebooks/service.py`, `api/src/notebooks/store.py`
 6. Harness: `api/src/agents/` (all files), `api/src/application/store.py` (`_validate_plan`, `roadmap_update`, `message_append`)
 7. UI: `web/src/AgentRun.tsx`, `web/src/agentApi.ts`, `web/src/Workspace.tsx`, `web/src/HomeCoordinator.tsx`, `web/src/TaskEditor.tsx`, `web/src/main.tsx`
 
@@ -212,11 +212,11 @@ cd web && EUROPA_CHROME=<chrome> npm run test:browser                           
 cd web && EUROPA_CHROME=<chrome> npx playwright test -c playwright.agent.config.ts   # 3 consecutive runs, all must pass
 ```
 
-Counts must equal the merged-`main` baseline plus additions; skips are never passes. `sessions.spec.ts:41` is a known machine-load flake. Make sure no stale `kernel_gateway` processes are alive; kill only processes your own runs created. Restore `docs/screenshots/phase3h/` after the Phase 3 suite runs. One worker and one heavy job at a time.
+Counts must equal the merged-`main` baseline plus additions; skips are never passes. `sessions.spec.ts:41` is a known machine-load flake. Make sure no stale `kernel_gateway` processes are alive; kill only processes your own runs created. Restore `docs/engineering/screenshots/phase3h/` after the Phase 3 suite runs. One worker and one heavy job at a time.
 
 ## 10–12. Docs, acceptance, commits
 
-Docs: `docs/phase4d-coding-agent.md`, `docs/phase4d-project-envs.md` (PR B), `docs/phase4d-validation.md`, this brief, one README paragraph each for the Coding Agent and Packages, one `AGENTS.md` pointer line. PR A acceptance: kickoff exactly once with questions and a draft card; owner or approved Coordinator assignment; supervised insert/run with a deterministic execution ID, repair rule and report; progress and verified auto-completion attributed to `coding_agent`; conflicts never overwrite; no re-runs after lost acknowledgements or restarts; the real-Gateway acceptance journey passes. Push each branch; PR A title "Phase 4D: supervised Coding Agent, kickoff and progress". If anything conflicts with the code, stop and report.
+Docs: `docs/engineering/phase4d-coding-agent.md`, `docs/engineering/phase4d-project-envs.md` (PR B), `docs/engineering/phase4d-validation.md`, this brief, one README paragraph each for the Coding Agent and Packages, one `AGENTS.md` pointer line. PR A acceptance: kickoff exactly once with questions and a draft card; owner or approved Coordinator assignment; supervised insert/run with a deterministic execution ID, repair rule and report; progress and verified auto-completion attributed to `coding_agent`; conflicts never overwrite; no re-runs after lost acknowledgements or restarts; the real-Gateway acceptance journey passes. Push each branch; PR A title "Phase 4D: supervised Coding Agent, kickoff and progress". If anything conflicts with the code, stop and report.
 
 ---
 

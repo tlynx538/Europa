@@ -332,7 +332,7 @@ No changes to containerd, CNI, or forwarding configuration.
 
 ## 14. Deliverables
 
-Create `docs/phase3g-validation.md` containing:
+Create `docs/engineering/phase3g-validation.md` containing:
 
 - Starting commit and branch
 - Visual defects identified

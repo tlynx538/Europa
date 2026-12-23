@@ -89,7 +89,7 @@ navigation leaves the dialog and browser drafts intact.
 | `web/src/Pages.tsx`, `Pages.test.tsx`, `navigation.css`, `ActionMenu.tsx` | Focused browser lists/breadcrumbs, separated row actions, real Activity timestamps/status/references and useful empty navigation. Confirmation and draft-deletion protections remain. |
 | `web/package.json`, `package-lock.json` | Pinned `@radix-ui/react-menubar` 1.2.1 and `@radix-ui/react-dropdown-menu` 2.2.1, with their locked transitive dependencies. |
 | `web/browser/*.spec.ts`, `fixtures/phase3g.json` | Existing regressions preserved with current semantic selectors; genuine execution scenes, project/notebook flow, settings modal and pending-execution navigation. |
-| `README.md`, `RELEASE_NOTES.md`, `docs/agent-workflow.md`, Phase 3G docs/screenshots | Current behavior, validation evidence, reference comparisons and reusable repository lessons. |
+| `README.md`, `RELEASE_NOTES.md`, `docs/engineering/agent-workflow.md`, Phase 3G docs/engineering/screenshots | Current behavior, validation evidence, reference comparisons and reusable repository lessons. |
 
 No Python/Go implementation, `useNotebook`, navigation controller, output
 sanitizer, runtime configuration or CSP source changed during Phase 3G.

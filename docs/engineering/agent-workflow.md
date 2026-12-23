@@ -47,8 +47,8 @@ Visible output can arrive before the controller releases a pending operation.
 Navigation tests must synchronize on the authoritative settled state needed for
 navigation, rather than only `Out [n]`. Keep explicit coverage that navigation is
 rejected while an operation remains pending. Do not add sleeps, automatic execution
-retries or remove the leave guard. Evidence: `docs/phase3f-c-validation.md` and the
-baseline diagnosis in `docs/phase3f-d-validation.md`; current source still needs
+retries or remove the leave guard. Evidence: `docs/engineering/phase3f-c-validation.md` and the
+baseline diagnosis in `docs/engineering/phase3f-d-validation.md`; current source still needs
 verification after any relevant change.
 
 Audit execution eligibility across toolbar, menus, cell actions, command mode and
@@ -92,7 +92,7 @@ binary path separately; blanket chmod is not a repair for a noexec mount.
 ## Keeping lessons useful
 
 Put durable invariants and entry points here; put runnable task briefs in
-`docs/agent-prompts/`; put run-specific facts in the milestone validation report.
+`docs/engineering/agent-prompts/`; put run-specific facts in the milestone validation report.
 Include evidence, date and uncertainty where appropriate. Replace stale guidance
 when implementation changes. Do not accumulate session transcripts, personal
 paths, temporary ports or speculative crash causes as permanent rules.

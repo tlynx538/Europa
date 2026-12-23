@@ -210,7 +210,7 @@ The original two Jupyter attachments remain unavailable in the checkout/session.
 Comparison is to the owner-approved A baseline and the documented classic Jupyter
 structure, not a fabricated pixel comparison or a copied Jupyter brand.
 
-| Requested capture | Real capture under `docs/screenshots/phase3h/final/` |
+| Requested capture | Real capture under `docs/engineering/screenshots/phase3h/final/` |
 | --- | --- |
 | Home / Files root | [Root](screenshots/phase3h/final/ui/01-home-files.png) |
 | Physical project | [Project](screenshots/phase3h/final/workspace/real-project-directory.png) |

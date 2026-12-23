@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { confirmHeldSessionState, findSessionRow, waitForSessionState } from '../browserSessionNavigation'
 
-const captures = resolve(process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/sessions` : '../docs/screenshots/phase3h/final/sessions')
+const captures = resolve(process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/sessions` : '../docs/engineering/screenshots/phase3h/final/sessions')
 test('persisted mixed recents and real Idle, Busy, Idle, Stopped sessions', async ({ page, request }, testInfo) => {
   mkdirSync(captures, { recursive: true })
   const capture = async (name: string) => {

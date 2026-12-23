@@ -13,9 +13,9 @@ Added:
 - `api/src/application/store.py`: SQLite schema/migration, transactions, histories,
   references, idempotency, progress, comment anchors and lifecycle policies.
 - `api/src/application/router.py`: `/api` project/conversation/roadmap/comment/activity APIs.
-- `docs/phase3b-safety-review.md`: completed prerequisite Phase 3A safety review.
-- `docs/conversational-notebooks.md`: schema, API examples and operational contracts.
-- `docs/phase3b-validation.md`: this completion/validation report.
+- `docs/engineering/phase3b-safety-review.md`: completed prerequisite Phase 3A safety review.
+- `docs/engineering/conversational-notebooks.md`: schema, API examples and operational contracts.
+- `docs/engineering/phase3b-validation.md`: this completion/validation report.
 - `tests/test_application.py`: 48 new storage/API cases.
 - `tests/test_application_integration.py`: real local FastAPI restart/execution test.
 
@@ -25,7 +25,7 @@ Modified:
 - `tests/conftest.py`: isolate application storage in disposable test directories.
 - `tests/test_notebook_integration.py`: one bounded real runc application-history probe.
 - `README.md`: link and describe the new application foundation.
-- `docs/notebook-persistence.md`: identify the Phase 3B successor contracts.
+- `docs/engineering/notebook-persistence.md`: identify the Phase 3B successor contracts.
 
 Removed: none. Dependency pins, GatewayClient, notebook storage implementation,
 runtime ownership/fencing DB, OCI mounts, CNI, daemon configuration and VM resources

@@ -53,8 +53,8 @@ the existing notebook editor remains the editor. Quit/Logout remain deferred.
   `web/src/Pages.test.tsx`, `web/src/Pages.tsx`, `web/src/main.tsx`,
   `web/src/navigation.css`, `web/src/style.css`.
 - Existing untracked work: `api/src/workspace/`,
-  `docs/agent-prompts/phase3h-brief.md`, `docs/phase3h-design.md`,
-  `docs/phase3h-validation.md`, `docs/screenshots/phase3h/h1/`,
+  `docs/engineering/agent-prompts/phase3h-brief.md`, `docs/engineering/phase3h-design.md`,
+  `docs/engineering/phase3h-validation.md`, `docs/engineering/screenshots/phase3h/h1/`,
   `tests/test_workspace_browser.py`, `web/browser/phase3h.spec.ts`,
   and Home, TextFileEditor, WorkspaceBrowse components and their tests.
 - Starting tracked diff: 11 files, 504 insertions, 40 deletions. This excludes

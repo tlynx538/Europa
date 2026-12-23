@@ -4,7 +4,7 @@
 
 **Goal:** Europa is a safe, single-owner, launch-root-confined web IDE: welcome → real files/folders/projects → notebook or text editor → safe close; explicit notebook kernel controls follow in H2. Existing Phase 3G data, drafts, receipts and security guards survive.
 
-**Provenance:** Original user Phase 3H request and user answers Q1–Q27 in this conversation supersede the provisional H1 Home in `web/src/Home.tsx`. Baseline clean `main` SHA `40386fb946a80e5252cbf4238d459860005812a9`; current feature branch `feature/phase3h-workspace-navigation` contains an *uncommitted* H1 candidate. `docs/phase3h-validation.md` records its failed complete Chrome run (28 passed, 12 failed, 1 skipped). Never promote that run to acceptance.
+**Provenance:** Original user Phase 3H request and user answers Q1–Q27 in this conversation supersede the provisional H1 Home in `web/src/Home.tsx`. Baseline clean `main` SHA `40386fb946a80e5252cbf4238d459860005812a9`; current feature branch `feature/phase3h-workspace-navigation` contains an *uncommitted* H1 candidate. `docs/engineering/phase3h-validation.md` records its failed complete Chrome run (28 passed, 12 failed, 1 skipped). Never promote that run to acceptance.
 
 ## Confirmed journeys and effects
 
@@ -18,7 +18,7 @@
 ## Planned module seams and source scope
 
 - `api/src/workspace/` (new): root-confined descriptor-relative tree and operations behind a small interface: list, create, read/save text, project descriptor, move. Use opaque IDs or validated path segments, do not pass raw resolved host paths to browser; make external edits and permission changes visible. Validate symlinks/hardlinks, nonregular/binary/oversized files, Unicode names, sibling collisions, parent cycles, and root escape. Never broaden backend process permissions. Path-based notebook identity/revision/receipt continuity needs an explicit mapping/reconciliation seam before enabling notebook moves.
-- `api/src/notebooks/store.py`, `api/src/application/store.py`, `api/src/main.py` and narrow routers: retain private flat legacy data; add versioned migration and registered physical locations if necessary; keep membership/recents semantics consistent with containment and preserve v0–v4 data. Test startup/restart and incomplete moves. Read `docs/notebook-persistence.md`, `docs/conversational-notebooks.md`, `docs/runtime-lifecycle.md`, `docs/runtime-recovery.md` before these edits.
+- `api/src/notebooks/store.py`, `api/src/application/store.py`, `api/src/main.py` and narrow routers: retain private flat legacy data; add versioned migration and registered physical locations if necessary; keep membership/recents semantics consistent with containment and preserve v0–v4 data. Test startup/restart and incomplete moves. Read `docs/engineering/notebook-persistence.md`, `docs/engineering/conversational-notebooks.md`, `docs/engineering/runtime-lifecycle.md`, `docs/engineering/runtime-recovery.md` before these edits.
 - `web/src/Navigation.tsx`, new welcome/browse/text-editor views, `web/src/Pages.tsx`, `web/src/main.tsx`, matching CSS: one guarded navigation path; no duplicate confirmations or editor rewrite. Responsive desktop/390px captures from disposable fixtures. No private owner data in screenshots or Git.
 
 ## Reviewable checkpoints (serial)

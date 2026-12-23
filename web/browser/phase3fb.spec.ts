@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { mkdirSync } from 'node:fs'
 
 const api = `http://127.0.0.1:${process.env.EUROPA_TEST_PORT || '18000'}/api`
-const screenshot = (name: string) => { const dir = resolve(process.cwd(), process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/legacy` : '../docs/screenshots/phase3g/after'); mkdirSync(dir, { recursive: true }); return resolve(dir, `legacy-3fb-${name}`) }
+const screenshot = (name: string) => { const dir = resolve(process.cwd(), process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/legacy` : '../docs/engineering/screenshots/phase3g/after'); mkdirSync(dir, { recursive: true }); return resolve(dir, `legacy-3fb-${name}`) }
 const trigger = (page: Page, name: string) => page.getByRole('menubar').getByRole('menuitem', { name, exact: true })
 async function chooseTheme(page: Page, theme: 'dark' | 'light') {
   await trigger(page, 'View').click()

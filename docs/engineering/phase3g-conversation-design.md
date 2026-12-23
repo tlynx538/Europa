@@ -2,7 +2,7 @@
 
 Validated editor/settings checkpoint: `3d4a771`. The owner confirmed **integrated UI now; agent engine next**.
 
-**Recommendation: approve the UI-only architecture, with a scope-filtering constraint.** I inspected the named files and repository guidance. I made no changes or ran tests: this Maintainer role is read-only, so I could not write `docs/phase3g-conversation-design.md`. Poseidon should route that single documentation edit to the Coder.
+**Recommendation: approve the UI-only architecture, with a scope-filtering constraint.** I inspected the named files and repository guidance. I made no changes or ran tests: this Maintainer role is read-only, so I could not write `docs/engineering/phase3g-conversation-design.md`. Poseidon should route that single documentation edit to the Coder.
 
 The document should specify one integration:
 

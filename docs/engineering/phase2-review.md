@@ -29,7 +29,7 @@ Added:
 - `tests/conftest.py`: opt-in local subprocess fixture, timings, teardown verification.
 - `tests/test_gateway_integration.py`: real Gateway/ipykernel integration coverage.
 - `tests/test_gateway_protocol.py`: network-free protocol regression coverage.
-- `docs/phase2-review.md`: this report.
+- `docs/engineering/phase2-review.md`: this report.
 
 Modified:
 

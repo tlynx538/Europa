@@ -96,7 +96,7 @@ with React 19.2.0. Both declared React 19-compatible peers. Vite built the
 two-library prototype (435.76 kB JS, 140.77 kB gzip); installed library folders
 occupied about 1.9 MB for `@radix-ui` and 10 MB for `react-aria-components`.
 Chrome opened and Escape-closed a menu from each library under the existing
-[production CSP](../api/src/main.py); no CSP/console errors were observed in that
+[production CSP](../../api/src/main.py); no CSP/console errors were observed in that
 small prototype. Radix emitted Vite warnings about ignored `use client`
 directives, not a build failure. This does **not** establish compatibility for
 Europa's six mixed-content menus, the modal drawer, or the full production bundle.

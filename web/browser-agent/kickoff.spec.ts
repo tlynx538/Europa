@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 // The 4B journey in this suite already creates "Markov Chain" from the exact Markov sentence (and,
 // extended for 4D, checks its kickoff questions); folders cannot be deleted through the API, so this
 // journey asks about a "Markov chain model" to get its own project folder in the same disposable root.
-const captures = resolve('../docs/screenshots/phase4d')
+const captures = resolve('../docs/engineering/screenshots/phase4d')
 const desktop = { width: 1360, height: 900 }, mobile = { width: 390, height: 844 }
 const MARKOV = ['Define a transition matrix', 'Simulate transitions', 'Estimate the stationary distribution', 'Visualize convergence']
 const PURPOSE = 'I want to understand a simple Markov chain model.'

@@ -4,9 +4,9 @@ Current focused frontend change: Comment/Reply now use an inline multiline edito
 with locally scoped drafts and exact pending-operation retry; persisted comment
 threads show real server-owned authorship, times and readable widths. This does
 not implement automatic agent replies: real agent turns and execution remain the
-future engine scope in `docs/notebook-agent-interaction.md`. Focused desktop and
+future engine scope in `docs/engineering/notebook-agent-interaction.md`. Focused desktop and
 mobile comment checks passed; complete milestone acceptance remains open in
-`docs/phase3g-validation.md`. Read its current evidence before running more tests.
+`docs/engineering/phase3g-validation.md`. Read its current evidence before running more tests.
 
 Owner-approved scope: integrated UI now; real agent engine next. This supersedes the separate Discussion sidebar design. Retain React/CodeMirror/useNotebook, actual .ipynb persistence, server-assigned authorship, receipts/revision/draft/recovery/interrupt protections. No Phase4 orchestration, invented responses/plans or autoexecution. Latest owner clarification authorizes the minimal durable notebook-conversation lifecycle needed below; unrelated backend contracts remain unchanged.
 

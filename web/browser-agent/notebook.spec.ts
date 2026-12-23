@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 // Phase 4C Notebook Coordinator journeys against the deterministic demo provider (not an LLM).
 // Every wait is on persisted state: stream messages, approval cards, run panels and API records.
 // Each journey uses its own project folder; the 4B journeys in this suite create "Markov Chain".
-const captures = resolve('../docs/screenshots/phase4c')
+const captures = resolve('../docs/engineering/screenshots/phase4c')
 const desktop = { width: 1360, height: 900 }, mobile = { width: 390, height: 844 }
 const operation = () => crypto.randomUUID().replaceAll('-', '')
 const MARKOV = ['Define a transition matrix', 'Simulate transitions', 'Estimate the stationary distribution', 'Visualize convergence']

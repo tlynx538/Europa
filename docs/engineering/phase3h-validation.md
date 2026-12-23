@@ -47,7 +47,7 @@ Application SQLite schema v4 adds `recent_opens`, one row per notebook, capped a
 | Docker sandbox | Unavailable (daemon socket failure reported by worker) | Host evidence only |
 | Go, ARM64/containerd | Not run | H1 does not touch bridge/runtime |
 
-Node/Chrome logs and exit files: `/private/var/folders/wv/_1967qc55074zj0wy7nnjv0w0000gn/T/opencode/phase3h/`. The complete run's `h1-full-browser.log` is authoritative for that source; an isolated pass does not supersede it. Source inspection and `git diff --check` found no whitespace errors. Historical Phase 3G screenshots regenerated during the complete browser run were restored to their initially clean state; only fixture-based H1 screenshots are retained under `docs/screenshots/phase3h/h1/` (Home desktop/mobile, recent Home, project desktop/mobile, editor, File menu). Captures have been viewed for Home and mobile project; this is not full visual acceptance.
+Node/Chrome logs and exit files: `/private/var/folders/wv/_1967qc55074zj0wy7nnjv0w0000gn/T/opencode/phase3h/`. The complete run's `h1-full-browser.log` is authoritative for that source; an isolated pass does not supersede it. Source inspection and `git diff --check` found no whitespace errors. Historical Phase 3G screenshots regenerated during the complete browser run were restored to their initially clean state; only fixture-based H1 screenshots are retained under `docs/engineering/screenshots/phase3h/h1/` (Home desktop/mobile, recent Home, project desktop/mobile, editor, File menu). Captures have been viewed for Home and mobile project; this is not full visual acceptance.
 
 ## Confirmed failures and next investigation
 

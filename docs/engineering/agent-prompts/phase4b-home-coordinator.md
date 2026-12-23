@@ -20,9 +20,9 @@ hardening (4F). Never force-push or rewrite `main`.
 
 ### 0. Read first
 
-`AGENTS.md`; `docs/conversational-notebooks.md`; `docs/notebook-persistence.md`;
-`docs/phase3b-safety-review.md`; `docs/phase3h-final-validation.md`;
-`docs/phase3h-home-dashboard-validation.md`; `docs/notebook-agent-interaction.md`.
+`AGENTS.md`; `docs/engineering/conversational-notebooks.md`; `docs/engineering/notebook-persistence.md`;
+`docs/engineering/phase3b-safety-review.md`; `docs/engineering/phase3h-final-validation.md`;
+`docs/engineering/phase3h-home-dashboard-validation.md`; `docs/engineering/notebook-agent-interaction.md`.
 Code: `api/src/application/{store,models,router}.py`, `api/src/workspace/{mutation,notebooks,router,browser}.py`,
 `api/src/main.py`, `web/src/{PhysicalWorkspace,Dashboard}.tsx`, `web/src/{api,applicationApi}.ts`.
 Diagnose before editing; verify before claiming success; skipped tests are not passes.
@@ -213,7 +213,7 @@ empty); create (Markov chain; card lists both actions; empty before approval; ap
 Markov Chain/markov-chain.ipynb"; Files shows **Markov Chain** without manual refresh; Open notebook →
 `/notebooks/<id>` with origin message; back Home via wordmark keeps thread; reload keeps everything);
 denial survives reload (pending approval shown after reload; Deny creates nothing). Screenshots
-desktop 1360×900 and mobile 390×844 to `docs/screenshots/phase4b/`. Scope selectors (e.g.
+desktop 1360×900 and mobile 390×844 to `docs/engineering/screenshots/phase4b/`. Scope selectors (e.g.
 `.home-thread [data-author="coordinator"]`).
 
 ### 11. Validation
@@ -227,9 +227,9 @@ unreadable `SSL_CERT_FILE`; one worker and one heavy job at a time.
 
 ### 12. Docs
 
-`docs/phase4b-home-coordinator.md` (built features, API, state machines, approval/digest/binding,
+`docs/engineering/phase4b-home-coordinator.md` (built features, API, state machines, approval/digest/binding,
 recovery, forward-only v7 migration and backup advice, security limits);
-`docs/phase4b-validation.md` (exact commands/counts, skips with reasons, screenshots, limitations,
+`docs/engineering/phase4b-validation.md` (exact commands/counts, skips with reasons, screenshots, limitations,
 real providers not exercised); README "Home Coordinator (Phase 4B)" section with env vars and an
 accurate update of "Europa does not currently provide … agents, LLM providers"; one `AGENTS.md`
 line pointing to the 4B docs.

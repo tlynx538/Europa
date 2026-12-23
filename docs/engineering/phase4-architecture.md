@@ -2,8 +2,9 @@
 
 Status: design for Phase 4A–4D on branch `feature/phase4-agentic-harness`, based on
 validated `main` at `c5a8a60` (tag `phase3h-complete`). Sections marked
-**Implemented** are described as built and are validated in
-[phase4-validation.md](phase4-validation.md). Everything else is a proposal.
+**Implemented** are described as built and are validated in the
+[4B](phase4b-validation.md), [4C](phase4c-validation.md) and
+[4D](phase4d-validation.md) validation reports. Everything else is a proposal.
 Phase 4E (independent reviewer) and 4F (broad hardening) are out of scope.
 
 ## 1. Principle: the model is not the harness

@@ -188,7 +188,7 @@ or GatewayClient protocol implementation were changed.
 ## Files changed
 
 Added: `api/src/runtime/__init__.py`, `contracts.py`, `local.py`, `supervisor.py`;
-`tests/test_runtime_integration.py`; `docs/runtime-provider.md`.
+`tests/test_runtime_integration.py`; `docs/engineering/runtime-provider.md`.
 
 Modified: `api/src/main.py`, `api/src/internal/router.py`, `tests/conftest.py`,
 `tests/test_gateway_integration.py`, `README.md`.

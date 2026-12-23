@@ -252,5 +252,5 @@ mostly appears before first use or after the runtime is shut down.
 - `/health` reads the supervisor's private tables directly, as the Running dashboard
   already does. Its storage checks are a minimal schema read and a check that the storage
   directory still exists, not integrity checks.
-- Screenshots of the Phase 4B journeys (`docs/screenshots/phase4b`) predate the 4C
+- Screenshots of the Phase 4B journeys (`docs/engineering/screenshots/phase4b`) predate the 4C
   notebook UI. The agent suite regenerates them, and they were restored after the 4C runs.

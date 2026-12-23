@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 
 const api = '/api'
-const captures = resolve(process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/workspace` : '../docs/screenshots/phase3h/final/workspace')
+const captures = resolve(process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/workspace` : '../docs/engineering/screenshots/phase3h/final/workspace')
 test('real Home, import, execution/save, guarded exit, reopen and contextual project creation', async ({ page, request }) => {
   mkdirSync(captures, { recursive: true })
   const capture = async (name: string) => {

@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const api = `http://127.0.0.1:${process.env.EUROPA_TEST_PORT || '18000'}/api`
-const captures = resolve(process.cwd(), process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/catalog` : '../docs/screenshots/phase3h/h1')
+const captures = resolve(process.cwd(), process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/catalog` : '../docs/engineering/screenshots/phase3h/h1')
 
 async function fixture(request: APIRequestContext) {
   const notebookResponse = await request.post(`${api}/notebooks`, { data: { title: 'H1 fixture notes' } })

@@ -151,10 +151,10 @@ dashboard's Refresh button instead of reloading. Three full Phase 3 Chrome runs 
 `/api/kernel/start` has no receipt and can still show `Starting` if its status messages are
 missed.
 
-After each Phase 3 run the regenerated `docs/screenshots/phase3h/` captures (and 4B/4C
+After each Phase 3 run the regenerated `docs/engineering/screenshots/phase3h/` captures (and 4B/4C
 captures after agent runs) were restored with `git checkout`.
 
-## Screenshots (`docs/screenshots/phase4d/`)
+## Screenshots (`docs/engineering/screenshots/phase4d/`)
 
 Inspected by the coordinator: `kickoff-desktop.png` (badge, five purpose-specific questions,
 draft card, answer placeholder), `kickoff-revise-desktop.png`, `kickoff-mobile.png`,

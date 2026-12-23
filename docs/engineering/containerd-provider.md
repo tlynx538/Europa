@@ -245,7 +245,7 @@ Added:
   `main_linux.go`, `main_other.go`, `europa.conflist.example`.
 - `runtime-image/Dockerfile`, `gateway_config.py`, `requirements.in`, `requirements.lock`.
 - `tests/test_containerd_provider.py`, `tests/test_containerd_integration.py`.
-- `scripts/benchmark_local_runtime.py`, `docs/containerd-provider.md`.
+- `scripts/benchmark_local_runtime.py`, `docs/engineering/containerd-provider.md`.
 
 Modified: `api/src/main.py`, `api/src/runtime/contracts.py`,
 `api/src/runtime/supervisor.py`, `tests/conftest.py`, `pyproject.toml`, `README.md`.

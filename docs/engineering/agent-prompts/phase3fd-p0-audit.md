@@ -5,8 +5,8 @@ navigation defects in the current candidate before assigning code changes.
 
 Scope: `web/src/main.tsx`, `web/src/useNotebook.ts`, `web/src/Navigation.tsx`,
 `web/browser/phase3fb.spec.ts`, and the baseline/recovery sections of
-`docs/phase3f-c-validation.md` and `docs/phase3f-d-validation.md`. Follow
-`AGENTS.md` and `docs/agent-workflow.md`. Read an additional file only if necessary
+`docs/engineering/phase3f-c-validation.md` and `docs/engineering/phase3f-d-validation.md`. Follow
+`AGENTS.md` and `docs/engineering/agent-workflow.md`. Read an additional file only if necessary
 to resolve a concrete question; name that question in the handoff.
 
 Invariants: preserve the leave guard, save-before-submit behavior, receipt

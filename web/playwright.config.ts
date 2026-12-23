@@ -12,7 +12,7 @@ const port = process.env.EUROPA_TEST_PORT || '18000'
 Object.assign(process.env, {
   EUROPA_ACCEPTANCE_ROOT: root, EUROPA_B_WORKSPACE: workspace, EUROPA_TEST_TMP: root,
   EUROPA_WORKSPACE_ROOT: workspace, EUROPA_TEST_PORT: port,
-  EUROPA_CAPTURE_ROOT: process.env.EUROPA_CAPTURE_ROOT || resolve('../docs/screenshots/phase3h/final'),
+  EUROPA_CAPTURE_ROOT: process.env.EUROPA_CAPTURE_ROOT || resolve('../docs/engineering/screenshots/phase3h/final'),
 })
 if (fresh) {
   mkdirSync(join(workspace, 'Existing'), { recursive: true })

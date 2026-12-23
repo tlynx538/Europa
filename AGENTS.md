@@ -11,13 +11,19 @@ explicitly changes this instruction.
 
 Europa provides a FastAPI application backed by Jupyter Kernel Gateway, notebook
 persistence, and project/conversation APIs. The React/TypeScript UI is in `web/`.
-Read `README.md` and the relevant documents in `docs/` before changing behavior.
+Read `README.md` and the relevant engineering notes in `docs/engineering/`
+(indexed by `docs/README.md`) before changing behavior. User-facing documentation
+is the public site at https://europa.vjaiwantx.co; its source is the static site in
+`site/`. Keep it aligned with user-visible behavior.
 
 - `api/src/`: Python application and runtime providers.
 - `tests/`: Python protocol, application, and integration tests.
 - `web/`: Vite frontend and frontend/browser tests.
 - `containerd-bridge/`: Go bridge for containerd operations.
 - `gateway/` and `runtime-image/`: Gateway configuration and runtime image files.
+- `docs/engineering/`: architecture, contracts, safety reviews, validation reports
+  and agent prompts.
+- `site/`: the public product and documentation website (plain static HTML).
 
 ## Working conventions
 
@@ -48,7 +54,7 @@ Real local Gateway tests require explicit opt-in with `--run-local-gateway` and
 execute trusted repository code. Browser tests (`npm run test:browser` in `web/`)
 also launch local services and require the repository `.venv` and Chrome.
 Real containerd tests require approved Linux infrastructure and `--run-containerd`;
-consult `docs/containerd-provider.md` before running them. Do not treat skipped
+consult `docs/engineering/containerd-provider.md` before running them. Do not treat skipped
 integration tests as successful validation.
 
 For documentation-only changes, inspect the final diff; application tests are
@@ -56,25 +62,25 @@ usually unnecessary. Report what changed and any checks performed or limitations
 
 ## Agent workflow and project lessons
 
-Read [docs/agent-workflow.md](docs/agent-workflow.md) when delegating, resuming
+Read [docs/engineering/agent-workflow.md](docs/engineering/agent-workflow.md) when delegating, resuming
 interrupted work, or validating a milestone. Keep reusable Europa-specific
-prompts in `docs/agent-prompts/`. Record evidence and limitations with each lesson;
+prompts in `docs/engineering/agent-prompts/`. Record evidence and limitations with each lesson;
 do not turn unverified diagnoses into project rules. General agent instructions
 and resource limits belong in the shared OpenCode setup, not application code.
 
 For autonomous OpenCode work on the notebook UI, first read
-[the current owner directions](docs/agent-prompts/phase3g-conversation-canvas.md),
-[the persistence contract](docs/conversational-notebooks.md), and
-[the latest validation report](docs/phase3g-validation.md). These current owner
+[the current owner directions](docs/engineering/agent-prompts/phase3g-conversation-canvas.md),
+[the persistence contract](docs/engineering/conversational-notebooks.md), and
+[the latest validation report](docs/engineering/phase3g-validation.md). These current owner
 directions supersede earlier sidebar/docking designs. Follow
-[the future agent interaction contract](docs/notebook-agent-interaction.md)
+[the future agent interaction contract](docs/engineering/notebook-agent-interaction.md)
 when planning engine work; it does not authorize starting that milestone.
 For the Phase 4B Home Coordinator, read
-[its design](docs/phase4b-home-coordinator.md) and
-[validation report](docs/phase4b-validation.md).
-For the Phase 4C Notebook Coordinator and `GET /health`, read [its design](docs/phase4c-notebook-coordinator.md) and [validation report](docs/phase4c-validation.md).
-For the Phase 4D Coding Agent, kickoff and progress, read [its design](docs/phase4d-coding-agent.md), [validation report](docs/phase4d-validation.md) and [owner brief](docs/agent-prompts/phase4d-coding-agent.md). For project kernel environments and package installs, read [docs/phase4d-project-envs.md](docs/phase4d-project-envs.md).
-For the notebook workflow (kernel directory, questions before a plan, change notes) and the assistant-ui notebook thread, read [docs/phase4e-notebook-workflow.md](docs/phase4e-notebook-workflow.md).
+[its design](docs/engineering/phase4b-home-coordinator.md) and
+[validation report](docs/engineering/phase4b-validation.md).
+For the Phase 4C Notebook Coordinator and `GET /health`, read [its design](docs/engineering/phase4c-notebook-coordinator.md) and [validation report](docs/engineering/phase4c-validation.md).
+For the Phase 4D Coding Agent, kickoff and progress, read [its design](docs/engineering/phase4d-coding-agent.md), [validation report](docs/engineering/phase4d-validation.md) and [owner brief](docs/engineering/agent-prompts/phase4d-coding-agent.md). For project kernel environments and package installs, read [docs/engineering/phase4d-project-envs.md](docs/engineering/phase4d-project-envs.md).
+For the notebook workflow (kernel directory, questions before a plan, change notes) and the assistant-ui notebook thread, read [docs/engineering/phase4e-notebook-workflow.md](docs/engineering/phase4e-notebook-workflow.md).
 
 - On this development machine, use one OpenCode worker and one heavy validation
   job at a time. Do not recursively spawn agents or run duplicate browser suites.

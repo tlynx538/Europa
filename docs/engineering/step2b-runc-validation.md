@@ -224,7 +224,7 @@ Final comparisons against the saved pre-test baseline verified:
 The Gateway image, ordinary image layers/build caches, test environments, logs,
 and the approved private network are retained for continuation. No non-test
 images/data were deleted. Existing network rollback instructions remain in
-`docs/phase2b-linux-arm64-validation.md` and its guarded guest rollback script.
+`docs/engineering/phase2b-linux-arm64-validation.md` and its guarded guest rollback script.
 
 ## Benchmarks
 

@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 
 // Phase 4B Home Coordinator journeys against the deterministic demo provider (not an LLM).
 // Every wait is on persisted state: thread messages, approval cards and API listings.
-const captures = resolve('../docs/screenshots/phase4b')
+const captures = resolve('../docs/engineering/screenshots/phase4b')
 const desktop = { width: 1360, height: 900 }, mobile = { width: 390, height: 844 }
 const panel = (page: Page) => page.getByRole('dialog', { name: 'Assistant' })
 const launcher = (page: Page) => page.getByRole('button', { name: 'Open Assistant' })

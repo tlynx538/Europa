@@ -47,7 +47,7 @@ way; 4B failed 1 of 3. The failure is therefore a pre-existing intermittent timi
 failure in the Phase 3 sessions journey, not a 4B regression. The host had 238
 pre-existing `kernel_gateway` processes and a load average of about 4 during these runs.
 
-The Phase 3 suite overwrites the committed captures in `docs/screenshots/phase3h`;
+The Phase 3 suite overwrites the committed captures in `docs/engineering/screenshots/phase3h`;
 the coordinator restored them with `git checkout` after the runs.
 
 ### Agent spec selector defect (review cycle 1)
@@ -65,7 +65,7 @@ exact-name buttons, text-filtered `article.message`) or select deliberately
 (`.last()` on thread messages). No sleeps, timeouts or retries were added. After the fix:
 three sequential runs passed (above). After them there were no listeners on port
 18400, no `uvicorn` processes, and the `kernel_gateway` process list was identical to the
-238-process baseline. `docs/screenshots/phase3h` was unchanged; the phase4b captures were
+238-process baseline. `docs/engineering/screenshots/phase3h` was unchanged; the phase4b captures were
 re-taken and still show the documented states.
 
 ## Backend coverage (PRD §10 cases 1–18)
@@ -142,7 +142,7 @@ conversation; waits are on persisted thread messages, approval cards and API lis
 3. Denial: the pending approval card survives a reload (Stop agent visible); Deny
    produces "Nothing was created"; no `Titanic Survival` entry exists via API or Files.
 
-Screenshots (`docs/screenshots/phase4b/`): `discussion-desktop.png`,
+Screenshots (`docs/engineering/screenshots/phase4b/`): `discussion-desktop.png`,
 `discussion-mobile.png`, `approval-desktop.png`, `approval-mobile.png`,
 `created-desktop.png`, `created-mobile.png`, `notebook-origin-desktop.png`,
 `denied-desktop.png` (desktop 1360×900, mobile 390×844, full page).
