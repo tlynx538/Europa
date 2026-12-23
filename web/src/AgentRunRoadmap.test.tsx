@@ -15,7 +15,7 @@ const revise: ApprovalView = {
       { title: 'Simulate transitions', depends_on: ['Define a transition matrix'], acceptance_criteria: ['A sequence is produced', 'Seeded'], status: 'pending' },
       { title: 'Compare with a 3-state chain', depends_on: ['Define a transition matrix', 'Simulate transitions'], acceptance_criteria: ['Compared'], status: 'pending' },
     ],
-    removed_task_ids: ['old-task'], roadmap_revision: 1, injected_html: '<img src=x onerror=alert(1)>',
+    removed_task_ids: ['old-task'], removed_tasks: ['Old task'], roadmap_revision: 1, injected_html: '<img src=x onerror=alert(1)>',
   },
 }
 const run = (over: Partial<RunView> = {}): RunView => ({
@@ -41,7 +41,7 @@ it('renders a revision preview with ordered tasks, dependencies, criteria, remov
   expect(tasks[1].textContent).toContain('after Define a transition matrix')
   expect(tasks[2].textContent).toContain('after Define a transition matrix, Simulate transitions')
   expect(Array.from(tasks[1].querySelectorAll('.agent-criteria li')).map(li => li.textContent)).toEqual(['A sequence is produced', 'Seeded'])
-  expect(within(card).getByRole('note').textContent).toBe('Removes task: old-task')
+  expect(within(card).getByRole('note').textContent).toBe('Removes task: Old task')
   expect(within(card).getByText('Bound to roadmap revision 1')).toBeTruthy()
   expect(card.querySelector('img, b')).toBeNull()
   expect(card.textContent).not.toContain('onerror')

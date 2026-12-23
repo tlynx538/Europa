@@ -184,7 +184,7 @@ test('coding agent: assign task 1, approve the insert, approve the run, applied 
 
   // Phase 4D Stage 3: the Roadmap panel updates without a reload.
   await expect(task(page, MATRIX).locator(':scope > button:not(.task-reopen)')).toHaveText(`✓ ${MATRIX}`)
-  await expect(task(page, MATRIX).locator(':scope > button:not(.task-reopen)')).toHaveAttribute('title', /^Completed by the Assistant — verified by receipt [a-f0-9]{8}$/)
+  await expect(task(page, MATRIX).locator(':scope > button:not(.task-reopen)')).toHaveAttribute('title', 'Completed by the Assistant — verified by a run of its cell')
   await expect(page.locator('#roadmap .roadmap-title strong')).toHaveText('25%')
   await expect(page.locator('#roadmap progress[aria-label="Overall project progress"]')).toHaveAttribute('value', '25')
   await expect(assignButton(page, 'Simulate transitions')).toBeEnabled()

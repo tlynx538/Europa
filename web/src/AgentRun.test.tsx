@@ -17,10 +17,12 @@ const run = (over: Partial<RunView> = {}): RunView => ({
 })
 
 it('shows the packages, environment and warning on an install approval', () => {
-  render(<ApprovalCard approval={{ ...approval, tool: 'install_packages', preview: { title: 'Install packages', specs: ['pandas>=2,<3'], environment: 'abc', scope: 'project environment', explanation: 'The cell imports pandas.', warning: 'Packages are downloaded from PyPI and run with your local permissions.' } }} />)
+  const environment = 'a'.repeat(32)
+  render(<ApprovalCard approval={{ ...approval, tool: 'install_packages', preview: { title: 'Install packages', specs: ['pandas>=2,<3'], environment, scope: 'project environment', explanation: 'The cell imports pandas.', warning: 'Packages are downloaded from PyPI and run with your local permissions.' } }} />)
   const card = screen.getByRole('region', { name: 'Approval: Install packages' })
   expect(within(card).getByRole('list', { name: 'Packages' }).textContent).toContain('pandas>=2,<3')
-  expect(within(card).getByText(/project environment · abc/)).toBeTruthy()
+  expect(within(card).getByText('project environment')).toBeTruthy()
+  expect(card.textContent).not.toContain(environment)
   expect(within(card).getByText(/downloaded from PyPI/)).toBeTruthy()
 })
 

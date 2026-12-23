@@ -15,7 +15,7 @@ import { createContext, useContext, useMemo, type ComponentProps, type ReactNode
 import { AssistantRuntimeProvider, MessagePrimitive, ThreadPrimitive, useAuiState, useExternalStoreRuntime,
   type TextMessagePartProps, type ThreadMessageLike, type ToolCallMessagePartProps } from '@assistant-ui/react'
 import { activeRunStates, type RunView, type ToolCallView } from './agentApi'
-import { AgentMarkdown, AgentReport, richAuthor } from './AgentText'
+import { AgentMarkdown, AgentReport, richAuthor, withoutIds } from './AgentText'
 
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class {
@@ -105,10 +105,10 @@ const AuthorContext = createContext('user')
 
 function MessageText({ text }: TextMessagePartProps) {
   const author = useContext(AuthorContext)
-  if (author === 'coding_agent') return <AgentReport content={text} />
-  return richAuthor(author)
-    ? <AgentMarkdown content={text} />
-    : <p>{text}</p>
+  if (author === 'user') return <p>{text}</p>
+  const shown = withoutIds(text)
+  if (author === 'coding_agent') return <AgentReport content={shown} />
+  return richAuthor(author) ? <AgentMarkdown content={shown} /> : <p>{shown}</p>
 }
 const bodyParts = { Text: MessageText }
 function Body() {
@@ -155,7 +155,7 @@ function ToolDetail({ text }: { text: string }) {
 function ToolLine({ toolName, result, args }: ToolCallMessagePartProps) {
   const label = useContext(LabelContext)
   const tone = typeof args?.tone === 'string' ? args.tone : 'done'
-  const detail = typeof result === 'string' ? result.trim() : ''
+  const detail = typeof result === 'string' ? withoutIds(result, true).trim() : ''
   const icon = tone === 'muted' || tone === 'error' ? toolIcons.failed : toolIcons[toolKinds[toolName] ?? 'other']
   return <li data-tone={tone}><ToolIcon path={icon} /><span>{label(toolName)}</span>{detail && <ToolDetail text={detail} />}</li>
 }

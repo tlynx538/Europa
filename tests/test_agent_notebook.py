@@ -229,7 +229,8 @@ async def test_removed_tasks_are_listed_in_the_preview(make):
                                     {'id': 'drop', 'title': 'Drop', 'acceptance_criteria': ['y']}])
     run = await h.ask(conversation, 'Simplify the plan')
     await h.settle(run['id'])
-    assert h.pending_approval(run['id'])['preview']['removed_task_ids'] == ['drop']
+    preview = h.pending_approval(run['id'])['preview']
+    assert (preview['removed_task_ids'], preview['removed_tasks']) == (['drop'], ['Drop'])
 
 
 # ------------------------------------------------------------------ 6. isolation

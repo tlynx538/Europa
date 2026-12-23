@@ -151,7 +151,7 @@ it('the notebook view passes its drafts to approval cards', async () => {
   expect((within(card).getByRole('button', { name: "Don't do this" }) as HTMLButtonElement).disabled).toBe(false)
 })
 
-it('folds narration into one Agent activity line and keeps the owner, the question, and a real summary visible', async () => {
+it('quiets narration and system notes without an author heading, and keeps the owner, the question, and a real report prominent', async () => {
   const question = { id: 'asked', notebook_id: 'first', revision: 1, created_at: 1700000000, data: { author_role: 'coordinator', content: '1. Which file should be used?', parent_id: null, state: 'needs_input', placement_after_cell_id: null } }
   const done = { ...coderRun('completed'), id: 'k-done', result: { message_id: 'done' }, tool_calls: [{ id: 'c1', name: 'insert_code_cell', state: 'succeeded', summary: 'Inserted code cell', status: 'ok', links: null, data: null }] }
   const empty = { ...coderRun('completed'), id: 'k-empty', result: { message_id: 'empty' }, tool_calls: [] as { id: string; name: string; state: string; summary: string; status: string; links: null; data: null }[] }
@@ -163,12 +163,18 @@ it('folds narration into one Agent activity line and keeps the owner, the questi
     message('done', 'coding_agent', 'Fitted the model.'),
   ], runs: [empty, done] })
   show()
-  expect((await screen.findByText('Agent activity · 2')).closest('details')?.className).toBe('agent-quiet')
-  expect(document.getElementById('message-mine')?.closest('details.agent-quiet')).toBeNull()
-  expect(document.getElementById('message-asked')?.dataset.needsInput).toBe('true')
+  const article = (id: string) => document.getElementById(`message-${id}`)!
+  await waitFor(() => expect(article('note').querySelector('.quiet-text')?.textContent).toBe('Continuing "SHAP explainability" under the approved plan.'))
+  expect(article('empty').querySelector('.quiet-text')?.textContent).toBe('(No reply was produced.)')
+  for (const id of ['note', 'empty']) {
+    expect(article(id).querySelector('.message-meta')).toBeNull()
+    expect(article(id).querySelector('.visually-hidden')?.textContent).toBeTruthy()
+  }
+  expect(article('mine').querySelector('.message-meta strong')?.textContent).toBe('You')
+  expect(article('asked').querySelector('.message-meta strong')?.textContent).toBe('Assistant')
+  expect(article('done').querySelector('.message-meta strong')?.textContent).toBe('Assistant')
+  for (const id of ['mine', 'asked', 'done']) expect(article(id).querySelector('.quiet-text')).toBeNull()
+  expect(article('asked').dataset.needsInput).toBe('true')
   // No ask_owner call requested an upload for this question.
-  expect(document.getElementById('message-asked')?.querySelector('input[type="file"]')).toBeNull()
-  expect(document.getElementById('message-done')?.closest('details.agent-quiet')).toBeNull()
-  expect(document.getElementById('message-note')?.closest('details.agent-quiet')).toBeTruthy()
-  expect(document.getElementById('message-empty')?.closest('details.agent-quiet')).toBeTruthy()
+  expect(article('asked').querySelector('input[type="file"]')).toBeNull()
 })

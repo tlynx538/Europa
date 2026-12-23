@@ -9,6 +9,15 @@ const roleNames: Record<string, string> = { coordinator: 'Assistant', coding_age
 /** Display name for a message author role. */
 export const roleName = (role: string) => roleNames[role] ?? role
 
+const LEGACY_ORIGIN = / \(origin [0-9a-f]{32}\)/g
+const BARE_ID = / ?\b(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b/gi
+/** Text stored before ids left the notebook's wording. Message text loses only the Home origin note's id;
+ * a tool detail (server text, never Markdown or code) also loses any bare 32-hex or UUID token. */
+export function withoutIds(text: string, toolDetail = false) {
+  const message = text.replace(LEGACY_ORIGIN, '')
+  return toolDetail ? message.replace(BARE_ID, '') : message
+}
+
 /** Markdown options shared by agent replies and Markdown cells: GitHub tables, links and images as text, no raw HTML. */
 export const markdownPlugins = [remarkGfm]
 export const markdownComponents: Components = { a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>[Image: {alt ?? ''}]</span> }

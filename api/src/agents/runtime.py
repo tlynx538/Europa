@@ -566,13 +566,12 @@ class AgentRuntime:
             raise ToolError("That roadmap is not this notebook's current roadmap", 'conflict')
         tasks = {t['id']: t for t in roadmap['data']['tasks']}
         task = tasks.get(task_id)
-        if task is None: raise ToolError(f'Task {task_id} is not in the approved roadmap', 'conflict')
+        if task is None: raise ToolError('That task is not in the approved roadmap', 'conflict')
         if task['status'] not in self.ASSIGNABLE:
-            raise ToolError(f"Task {task_id} is {task['status'].replace('_', ' ')}; only pending, blocked or needs-input tasks can be assigned", 'conflict')
-        blocking = [d for d in task['dependencies'] if tasks[d]['status'] != 'completed']
-        if blocking: raise ToolError(f"Task {task_id} depends on unfinished tasks: {', '.join(blocking)}", 'conflict')
-        active = self.store.active_child(notebook_id)
-        if active: raise ToolError(f'An Assistant task run ({active[:8]}) is already active in this notebook', 'conflict')
+            raise ToolError(f"\"{task['title']}\" is {task['status'].replace('_', ' ')}; only pending, blocked or needs-input tasks can be assigned", 'conflict')
+        blocking = [f"\"{tasks[d]['title']}\"" for d in task['dependencies'] if tasks[d]['status'] != 'completed']
+        if blocking: raise ToolError(f"\"{task['title']}\" depends on unfinished tasks: {', '.join(blocking)}", 'conflict')
+        if self.store.active_child(notebook_id): raise ToolError('An Assistant task run is already active in this notebook', 'conflict')
         return roadmap, task
 
     async def _start_coding(self, *, operation_id, payload, notebook_id, roadmap_id, task_id, instructions, assigned_by,

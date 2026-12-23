@@ -184,7 +184,7 @@ async def test_dependency_and_single_active_run_are_enforced_for_assign_and_dele
     h = await make(roles)
     nid, project, conversation, roadmap = setup(h)
     blocked = await assign(h, roadmap, 't2')
-    assert blocked.status_code == 409 and 'depends on unfinished tasks: t1' in blocked.json()['detail']
+    assert blocked.status_code == 409 and '"Simulate transitions" depends on unfinished tasks: "Define a transition matrix"' in blocked.json()['detail']
     first = await assign(h, roadmap, 't1')
     assert first.status_code == 201
     second = await assign(h, roadmap, 't3')

@@ -99,23 +99,23 @@ label:has(input[type=checkbox]) { display: inline-flex; align-items: center; gap
 }
 
 /* Disclosures animate their height and chevron where the browser supports it; elsewhere they open instantly. */
-.disclosure > summary, .agent-worked > summary, .agent-quiet > summary, .agent-record-output > summary, .composer-options > summary, .cell-receipts > summary, .task-details > summary {
+.disclosure > summary, .agent-worked > summary, .agent-record-output > summary, .composer-options > summary, .cell-receipts > summary, .task-details > summary {
   list-style: none; cursor: pointer;
 }
-:is(.agent-worked, .agent-quiet, .agent-record-output, .task-details, .tool-detail, .receipt-history, .project-details, .disclosure) > summary::-webkit-details-marker { display: none; }
-.agent-worked > summary::before, .agent-quiet > summary::before, .agent-record-output > summary::before, .project-details > summary::before {
+:is(.agent-worked, .agent-record-output, .task-details, .tool-detail, .receipt-history, .project-details, .disclosure) > summary::-webkit-details-marker { display: none; }
+.agent-worked > summary::before, .agent-record-output > summary::before, .project-details > summary::before {
   content: ''; display: inline-block; flex: none; width: 6px; height: 6px; margin: 0 8px 1px 2px;
   border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg);
   transition: transform var(--dur-enter) var(--ease-out);
 }
-:is(.agent-worked, .agent-quiet, .agent-record-output, .project-details)[open] > summary::before { transform: rotate(45deg); }
+:is(.agent-worked, .agent-record-output, .project-details)[open] > summary::before { transform: rotate(45deg); }
 @supports selector(::details-content) {
-  :is(.agent-worked, .agent-quiet, .agent-record-output, .task-details, .project-details) { interpolate-size: allow-keywords; }
-  :is(.agent-worked, .agent-quiet, .agent-record-output, .task-details, .project-details)::details-content {
+  :is(.agent-worked, .agent-record-output, .task-details, .project-details) { interpolate-size: allow-keywords; }
+  :is(.agent-worked, .agent-record-output, .task-details, .project-details)::details-content {
     block-size: 0; overflow: clip;
     transition: block-size var(--dur-enter) var(--ease-out), content-visibility var(--dur-enter) allow-discrete;
   }
-  :is(.agent-worked, .agent-quiet, .agent-record-output, .task-details, .project-details)[open]::details-content { block-size: auto; }
+  :is(.agent-worked, .agent-record-output, .task-details, .project-details)[open]::details-content { block-size: auto; }
 }
 
 /* Notebook chrome: the app bar, menubar, toolbar and status bar belong to the viewport. */
@@ -284,7 +284,7 @@ main { grid-column: 3; min-width: 0; padding: 18px clamp(12px, 2.5vw, 32px) 70px
 .receipt-history { margin-top: 18px; padding: 12px; border-top: 1px solid var(--line); }
 .cell-history .receipt-history { margin: 0; padding: 0; border: 0; }
 .receipt-row { margin: 3px 0; }
-.receipt-row code { overflow-wrap: anywhere; font-size: 11px; }
+.receipt-row time { font-variant-numeric: tabular-nums; }
 .orphan-receipts { margin: 12px; font-size: 12px; color: var(--muted); }
 .orphan-receipts .receipt-rows { padding: 8px; }
 .conflict { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--warning-soft); }
@@ -344,6 +344,18 @@ main { grid-column: 3; min-width: 0; padding: 18px clamp(12px, 2.5vw, 32px) 70px
 :is(.message-markdown, .markdown-preview) table { display: block; max-width: 100%; overflow-x: auto; margin: 8px 0 12px; border-collapse: collapse; font-size: 13px; line-height: 1.45; }
 :is(.message-markdown, .markdown-preview) :is(th, td) { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 :is(.message-markdown, .markdown-preview) th { font-weight: 600; border-bottom-color: var(--line-strong); }
+
+/* Narration and system notes (messageTone) read quietly: muted, smaller, two lines until "Show more". */
+.message:is([data-tone="narration"], [data-tone="system"]) { margin: 8px 0; color: var(--muted); }
+.quiet-text { max-height: 2lh; overflow: hidden; font-size: 13px; line-height: 1.5; }
+.quiet-text[data-open] { max-height: none; }
+.quiet-text :is(.thread-message-body, .message-markdown) { font-size: inherit; line-height: inherit; }
+.quiet-text :is(p, ul, ol, pre, table, blockquote, h1, h2, h3, h4) { margin-top: 0; margin-bottom: 0; }
+.quiet-text :is(h1, h2, h3, h4) { font-size: inherit; }
+.quiet-toggle { margin: 0; padding: 0; border: 0; background: none; color: var(--faint); font-size: 12px; }
+.quiet-toggle:hover:not(:disabled) { background: none; color: var(--ink); }
+/* The unanswered question the composer waits on (Workspace `awaiting`). */
+.message[data-awaiting="true"] { margin-left: -14px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
 .message-visuals { margin-top: 8px; }
 .message-visuals .output-prompt { display: none; }
 .reply { margin-left: 16px; }
@@ -389,6 +401,16 @@ main { grid-column: 3; min-width: 0; padding: 18px clamp(12px, 2.5vw, 32px) 70px
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 .notebook-column .message-composer:focus-within { border-color: var(--line-strong); }
+/* A reply or decision is awaited: a soft accent edge and tint that fade in once, and a muted line above the text. */
+.notebook-column .composer-shell[data-awaiting] .message-composer {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 3%, var(--surface));
+  animation: europa-awaiting var(--dur-enter) var(--ease-out);
+}
+@keyframes europa-awaiting { from { border-color: var(--line); background: var(--surface); } }
+.composer-notice { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+.composer-notice::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.composer-notice-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: .18em; }
+.composer-notice-link:hover:not(:disabled) { background: none; color: var(--ink); }
 .message-composer label { margin: 3px 0; }
 .composer-context { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .composer-context:empty { display: none; }

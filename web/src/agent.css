@@ -93,17 +93,16 @@
 .agent-warning { color: var(--warning); margin: 6px 0; font-size: 12px; }
 .agent-error { color: var(--error); margin: 6px 0; font-size: 12px; overflow-wrap: anywhere; }
 
-/* The notebook stream: approvals, one work log per turn, quiet folds. */
+/* The notebook stream: approvals and one work log per turn. */
 .agent-stream { display: flex; flex-direction: column; gap: 8px; max-width: var(--prose-width); margin: 8px 0 14px; }
 .agent-stream > div:empty { display: none; }
 
-.agent-worked, .agent-quiet { margin: 2px 0; color: var(--muted); font-size: 13px; }
-.agent-worked > summary, .agent-quiet > summary {
+.agent-worked { margin: 2px 0; color: var(--muted); font-size: 13px; }
+.agent-worked > summary {
   display: inline-flex; align-items: center; width: fit-content; padding: 3px 8px 3px 4px; border-radius: var(--radius-control);
   transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
-.agent-worked > summary:hover, .agent-quiet > summary:hover, .agent-worked[open] > summary, .agent-quiet[open] > summary { background: var(--hover); color: var(--ink); }
-.agent-quiet > .message { margin-left: 18px; }
+.agent-worked > summary:hover, .agent-worked[open] > summary { background: var(--hover); color: var(--ink); }
 .agent-calls { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 6px; padding: 0 0 0 9px; list-style: none; border-left: 1px solid var(--line); margin-left: 9px; }
 .agent-calls > li {
   display: grid; grid-template-columns: 16px auto minmax(0, 1fr); align-items: start; column-gap: 8px; padding: 3px 4px 3px 6px;
@@ -160,6 +159,8 @@ details.tool-detail[open] > summary { display: block; margin-top: 2px; padding: 
   border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-float); font-size: 14px;
   animation: europa-enter var(--dur-enter) var(--ease-out);
 }
+/* The card the owner's decision is awaited on (Workspace `awaiting`): a soft accent ring. */
+.agent-approval[data-awaiting] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent), var(--shadow-float); }
 .agent-approval h3 { margin: 0 0 6px; font-size: 15px; font-weight: 620; }
 .agent-purpose { margin: 0 0 8px; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
 .agent-actions { margin: 0 0 8px; padding-left: 18px; overflow-wrap: anywhere; }

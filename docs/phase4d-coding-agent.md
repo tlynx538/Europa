@@ -200,8 +200,8 @@ second stale conflict gets an honest report.
   start never touch tasks.
 - **UI.** Each task shows "Coding Agent working · <state>", "Waiting for your approval" with
   **Show approval** (scrolls to and focuses the card), or "Blocked: <reason>". Completed tasks
-  show ✓ with the tooltip "Completed by Coding Agent — verified by receipt <id>" (or "…by
-  notes <cells>") and a **Reopen** action that opens `TaskEditor` prefilled with
+  show ✓ with the tooltip "Completed by the Assistant — verified by a run of its cell" (or "…by
+  its notes") and a **Reopen** action that opens `TaskEditor` prefilled with
   `in_progress`. Decisions, Stop and run-state changes reload the roadmap, so progress % moves
   within one poll cycle.
 

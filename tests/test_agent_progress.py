@@ -46,7 +46,7 @@ async def test_start_clears_explanation_waiting_is_unchanged_and_verified_succes
     assert done['links'] == {**done['links'], 'notebook_id': nid, 'cell_id': execute['arguments']['cell_id']}
     (evidence,) = done['evidence']
     assert (evidence['execution_receipt_id'], evidence['message_id'], evidence['cell_ids']) == (execute['id'], report['id'], [])
-    assert evidence['summary'] == f"verified by receipt {execute['id'][:8]} (applied, status ok)"
+    assert evidence['summary'] == 'verified by a run of cell 2 (status ok)'
     assert progress(h, roadmap) == 33.33 and done['display']['checkmark'] is True
     (activity,) = activities(h, project)
     assert (activity['data']['actor'], activity['data']['result'], activity['data']['execution_receipt_id'],
@@ -88,7 +88,7 @@ async def test_code_edit_without_execution_does_not_complete(make):
     assert await approve_all(h, run['id']) == 'completed'
     current = task(h, roadmap, 't1')
     assert current['status'] == 'in_progress' and not current['accepted']
-    assert current['explanation'].startswith('Assistant finished without verified success: cell ') and 'never ran successfully' in current['explanation']
+    assert current['explanation'].startswith('Assistant finished without verified success: cell 2 ') and 'never ran successfully' in current['explanation']
     assert len(current['evidence']) == 1 and current['evidence'][0]['execution_receipt_id'] is None
     assert activities(h, project) == [] and progress(h, roadmap) == 0
 

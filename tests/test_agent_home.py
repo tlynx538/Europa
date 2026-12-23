@@ -125,8 +125,7 @@ async def test_approved_creation_makes_exactly_the_previewed_resources(make):
     assert len(origin) == 2 and origin[0]['data']['author_role'] == 'coordinator'
     assert origin[0]['id'] == data['origin_message_id']
     assert (origin[1]['data']['author_role'], origin[1]['data']['content']) == ('coordinator', 'Kickoff noted.')
-    assert origin[0]['data']['content'] == (f'Notebook created from a Home conversation (origin {conversation}). '
-                                            'Purpose: Forecast revenue from sales data')
+    assert origin[0]['data']['content'] == 'Created from your Home conversation. Purpose: Forecast revenue from sales data'
     final = h.messages(conversation)[-1]
     assert final['data']['author_role'] == 'coordinator' and final['data']['notebook_id'] == nid
     assert done['result']['links'] == {'notebook_id': nid}

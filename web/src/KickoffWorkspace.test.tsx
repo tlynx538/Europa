@@ -117,6 +117,37 @@ it('uses the answer placeholder only while the newest question is unanswered', a
   expect((await composer()).placeholder).toBe('Write a message...')
 })
 
+it('points the composer at the unanswered question, then at the pending proposal, then at nothing', async () => {
+  const state = backend()
+  const first = view()
+  expect(await screen.findByText('The Assistant is waiting for your answer')).toBeTruthy()
+  expect(document.getElementById('message-asked')!.dataset.awaiting).toBe('true')
+  expect(screen.queryByRole('button', { name: 'Review the proposal above to continue' })).toBeNull()
+  first.unmount()
+  state.messages = [origin, asked, record('answer', 'user', 'Simulated weather data.')]
+  const second = view()
+  const review = await screen.findByRole('button', { name: 'Review the proposal above to continue' })
+  expect(screen.queryByText('The Assistant is waiting for your answer')).toBeNull()
+  expect(document.getElementById('message-asked')!.dataset.awaiting).toBeUndefined()
+  const card = screen.getByRole('region', { name: 'Approval: Create roadmap' })
+  expect(card.dataset.awaiting).toBe('true')
+  fireEvent.click(review)
+  expect(scrolled.mock.contexts.at(-1)).toBe(card)
+  second.unmount()
+  state.runs = [kickoffRun('completed', false)]
+  view()
+  await screen.findByText('Simulated weather data.')
+  await composer()
+  expect(screen.queryByText('The Assistant is waiting for your answer')).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Review the proposal above to continue' })).toBeNull()
+})
+
+it('shows the Home origin note without its legacy conversation id', async () => {
+  backend({ messages: [record('origin', 'coordinator', `Notebook created from a Home conversation (origin ${'f'.repeat(32)}). Purpose: Markov chain`), asked] })
+  view()
+  await waitFor(() => expect(document.getElementById('message-origin')?.querySelector('.quiet-text')?.textContent).toBe('Notebook created from a Home conversation. Purpose: Markov chain'))
+})
+
 it('keeps the default placeholder when agents are disabled', async () => {
   backend({ enabled: false, runs: [] })
   view()

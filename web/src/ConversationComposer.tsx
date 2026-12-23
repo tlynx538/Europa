@@ -30,13 +30,14 @@ export function clearSentDraft(notebook: string, conversation: string, content: 
 
 const icon = (path: string) => <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>
 
-/** `tools` renders in the footer next to Options (the notebook's Ask Coordinator toggle). */
-export function ConversationComposer({ notebookId, conversationId, cells, drafts, conflict, revision, selectedCell, reference, reply, onReplyConsumed, onReferenceRemoved, busy, pending, onSend, placeholder = 'Write a message...', stop = null, tools }: {
+/** `tools` renders in the footer next to Options (the notebook's Ask Assistant toggle); `notice` is a muted line above the text. */
+export function ConversationComposer({ notebookId, conversationId, cells, drafts, conflict, revision, selectedCell, reference, reply, onReplyConsumed, onReferenceRemoved, busy, pending, onSend, placeholder = 'Write a message...', stop = null, tools, notice }: {
   notebookId: string; conversationId: string; cells: { id: string; source: string }[]; drafts: string[]; conflict: boolean; revision?: number; selectedCell?: string
   reference: CellReference | null; reply: string | null; onReplyConsumed: () => void; onReferenceRemoved?: () => void; busy: boolean; pending: boolean
   onSend: (body: object, content: string) => Promise<boolean>; placeholder?: string
   stop?: { onStop: () => void; busy?: boolean } | null
   tools?: ReactNode
+  notice?: ReactNode
 }) {
   const key = draftKey(notebookId, conversationId)
   const [draft, setDraft] = useState(() => recover(notebookId, conversationId))
@@ -57,9 +58,10 @@ export function ConversationComposer({ notebookId, conversationId, cells, drafts
   }
   const attachable = !!selectedCell && cells.some(c => c.id === selectedCell)
   return <form className="message-composer" onSubmit={event => { event.preventDefault(); void send() }}>
+    {notice && <p className="composer-notice">{notice}</p>}
     <div className="composer-context">
       {draft.reference && <span className="reference-chip"><button type="button" disabled={!attached} onClick={() => document.getElementById(`cell-${draft.reference?.id}`)?.scrollIntoView({ block: 'nearest' })}>{attached ? `Cell ${cells.indexOf(attached) + 1}` : 'Missing cell'} · {draft.reference.source.slice(0, 90) || '(empty)'} · saved revision {draft.reference.revision}</button><button type="button" aria-label="Remove cell reference" onClick={() => { set({ ...draft, reference: null }); onReferenceRemoved?.() }}>×</button></span>}
-      {draft.reply && <span className="reply-chip">Reply to <a href={`#message-${draft.reply}`}>{draft.reply.slice(0, 8)}</a> <button type="button" onClick={() => { set({ ...draft, reply: null }); onReplyConsumed() }}>Cancel reply</button></span>}
+      {draft.reply && <span className="reply-chip">Reply to <a href={`#message-${draft.reply}`}>message</a> <button type="button" onClick={() => { set({ ...draft, reply: null }); onReplyConsumed() }}>Cancel reply</button></span>}
     </div>
     {invalid && <p role="alert" className="alert">Cell reference is missing, changed, or has an unsaved/conflicted draft. Save and review the cell, or remove the reference before sending.</p>}
     <label htmlFor="conversation-message" className="visually-hidden">Message</label>
