@@ -52,6 +52,20 @@ it('renders a revision preview with ordered tasks, dependencies, criteria, remov
   expect(sent[0].body).toMatchObject({ decision: 'approve', digest: revise.digest })
 })
 
+it('sends a plan correction with Request changes and keeps Approve free of it', async () => {
+  const sent: Record<string, unknown>[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    sent.push(JSON.parse(init!.body as string))
+    return new Response(JSON.stringify({ id: 'a2', run_id: 'r1', state: 'denied', decided_at: 1 }))
+  }))
+  render(<ApprovalCard approval={revise} />)
+  const card = screen.getByRole('region', { name: 'Approval: Revise roadmap' })
+  fireEvent.change(within(card).getByLabelText('What should change'), { target: { value: 'Drop the 3-state comparison' } })
+  fireEvent.click(within(card).getByRole('button', { name: 'Request changes' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ decision: 'approve', changes: 'Drop the 3-state comparison', digest: revise.digest })
+})
+
 it('renders a create preview without a revision binding and ignores malformed fields', () => {
   const create: ApprovalView = { ...revise, id: 'a3', preview: { title: 'Create roadmap', objective: 'Plan', roadmap_revision: null, removed_task_ids: [],
     tasks: [{ title: 'Inspect the data', depends_on: [], acceptance_criteria: ['Described'] }, 'not a task', { title: 7 }, { title: 'Summarize', depends_on: 'x', acceptance_criteria: [3, 'Done'] }] } }

@@ -63,13 +63,14 @@ export function ConversationComposer({ notebookId, conversationId, cells, drafts
     </div>
     {invalid && <p role="alert" className="alert">Cell reference is missing, changed, or has an unsaved/conflicted draft. Save and review the cell, or remove the reference before sending.</p>}
     <label htmlFor="conversation-message" className="visually-hidden">Message</label>
-    <textarea id="conversation-message" rows={1} placeholder={placeholder} required={!stop} maxLength={32000} value={draft.content} onChange={event => set({ ...draft, content: event.target.value })} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); if (!stop) void send() } }} />
+    <textarea id="conversation-message" rows={1} placeholder={placeholder} required={!stop} maxLength={32000} value={draft.content} onChange={event => set({ ...draft, content: event.target.value })} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() } }} />
     <div className="composer-footer">
       {!draft.reference && <button type="button" className="composer-icon" aria-label="Attach selected cell" title={attachable ? 'Attach selected cell' : 'Select a cell to attach it'} disabled={!attachable} onClick={() => { const cell = cells.find(c => c.id === selectedCell); if (cell && revision !== undefined) set({ ...draft, reference: { id: cell.id, source: cell.source, revision } }) }}>{icon('M10.5 4.5 5.8 9.2a1.5 1.5 0 0 0 2.1 2.1l5-5a3 3 0 0 0-4.2-4.2l-5 5a4.5 4.5 0 0 0 6.4 6.4l4.2-4.2')}</button>}
       {tools}
       <details className="composer-options"><summary>Options</summary><label><input type="checkbox" checked={draft.needsInput} onChange={event => set({ ...draft, needsInput: event.target.checked })} />Needs input</label></details>
-      {stop ? <button type="button" className="composer-send stop" aria-label="Stop" title="Stop" disabled={!!stop.busy} onClick={() => stop.onStop()}><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" fill="currentColor" /></svg></button>
-        : <button className="composer-send" aria-label="Send" title="Send" disabled={busy || pending || invalid || !draft.content.trim()}>{icon('M8 13V3M3.5 7.5 8 3l4.5 4.5')}</button>}
+      {stop && <button type="button" className="composer-send stop" aria-label="Stop" title="Stop" disabled={!!stop.busy} onClick={() => stop.onStop()}><svg aria-hidden="true" viewBox="0 0 16 16"><rect x="4.5" y="4.5" width="7" height="7" rx="1.5" fill="currentColor" /></svg></button>}
+      {/* During a run, a message interrupts it: Send appears beside Stop once there is text. */}
+      {(!stop || draft.content.trim()) && <button className="composer-send" aria-label="Send" title="Send" disabled={busy || pending || invalid || !draft.content.trim()}>{icon('M8 13V3M3.5 7.5 8 3l4.5 4.5')}</button>}
     </div>
   </form>
 }

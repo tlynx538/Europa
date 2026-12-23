@@ -8,14 +8,13 @@ import { projectConversation } from './conversationProjection'
 import { ConversationComposer, clearSentDraft, type CellReference } from './ConversationComposer'
 import { InlineCommentComposer, clearSentCommentDraft } from './InlineCommentComposer'
 import { activeRunStates, agentStatus, assignTask, cancelRun, pendingAgent, retryAgent, scopes, startRun, terminalRunStates, unknownOutcome, type RunView } from './agentApi'
-import { AgentRunPanel, activityLine, linkedCell, toolLabel, useAgentRuns } from './AgentRun'
+import { AgentRunPanel, CELL_TOOLS, activityLine, linkedCell, toolLabel, useAgentRuns } from './AgentRun'
 import { AgentText, roleName } from './AgentText'
 import { NotebookThread, RunWorkLog, ThreadMessageBody, WorkingLine, type ThreadItem } from './NotebookThread'
 import type { Output } from './Output'
 import { consumeKickoffFocus, editingCell, kickoffFocusPending, openQuestion } from './kickoffFocus'
 import { profileKey } from './profileStorage'
 
-const CELL_CHANGES = ['insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell']
 
 /** Saves a file (such as a dataset) into the notebook's own folder. Never replaces an existing file.
  * After a successful upload only the saved status line remains. */
@@ -352,7 +351,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     if (m.data.author_role === 'system/tool' || m.data.content.startsWith('(No reply was produced.)')) return true
     if (m.data.author_role !== 'coding_agent') return false
     const run = runs.find(r => r.result?.message_id === m.id)
-    return !run?.tool_calls.some(c => CELL_CHANGES.includes(c.name) && c.state === 'succeeded')
+    return !run?.tool_calls.some(c => CELL_TOOLS.includes(c.name) && c.state === 'succeeded')
   }
   const stream = (list: RecordData<Message>[], scope?: string) => {
     const out: ReactNode[] = []

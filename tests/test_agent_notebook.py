@@ -104,7 +104,7 @@ async def test_context_has_provenance_cells_receipt_output_history_and_project(m
         assert secret not in user and secret not in system
     for sentence in ('You never edit cells or run code yourself.',
                      'with delegate_task.',
-                     'do not call ask_owner and do not wait for another reply.',
+                         'do not interview the owner again.',
                      'Never state that a task is complete unless its roadmap status is completed.',
                      'When the notebook is not in a project, explain that planning needs a project.'):
         assert sentence in system

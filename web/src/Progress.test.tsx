@@ -107,7 +107,7 @@ it('a stale cell card offers Re-propose and Deny with Approve disabled, and send
   const approve = screen.getByRole('button', { name: 'Approve' }) as HTMLButtonElement
   expect(approve.disabled).toBe(true)
   expect(document.getElementById(approve.getAttribute('aria-describedby')!)?.textContent).toBe('Notebook changed since this was proposed.')
-  expect((screen.getByRole('button', { name: 'Deny' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((screen.getByRole('button', { name: "Don't do this" }) as HTMLButtonElement).disabled).toBe(false)
   fireEvent.click(screen.getByRole('button', { name: 'Re-propose' }))
   await waitFor(() => expect(calls.filter(c => c.url.startsWith('/api/agent/approvals/'))).toHaveLength(1))
   expect(calls.find(c => c.url.startsWith('/api/agent/approvals/'))!.body).toMatchObject({ decision: 'repropose', digest: 'd'.repeat(64) })

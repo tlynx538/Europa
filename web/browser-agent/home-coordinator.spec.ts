@@ -136,7 +136,7 @@ test('denial survives reload and creates nothing', async ({ page, request }) => 
   await expect(card.getByRole('listitem')).toHaveText(['Create project folder Titanic Survival/', 'Create notebook Titanic Survival/titanic-survival.ipynb'])
   await expect(panel(page).getByRole('button', { name: 'Stop agent' })).toBeVisible()
   const decided = page.waitForResponse(r => /\/api\/agent\/approvals\/[a-f0-9]{32}$/.test(r.url()) && r.request().method() === 'POST')
-  await card.getByRole('button', { name: 'Deny', exact: true }).click()
+  await card.getByRole('button', { name: "Don't do this", exact: true }).click()
   expect((await decided).status()).toBe(200)
   await expect(coordinator(page).last()).toContainText('Nothing was created')
   await expect(page.getByRole('region', { name: /^Approval:/ })).toHaveCount(0)
