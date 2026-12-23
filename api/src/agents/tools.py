@@ -102,7 +102,7 @@ class Tool:
     args: type[Args]
     capability: str
     approval: bool
-    idempotency: str  # read | operation_id | marker | content_hash | receipt | none (safe to repeat)
+    idempotency: str
     timeout: float
     execute: Callable[[ToolContext, Any, dict | None], Awaitable[dict]]
     bind: Callable[[ToolContext, Any], Awaitable[dict]] | None = None
@@ -145,7 +145,6 @@ async def list_projects(ctx, _args, _binding):
 
 
 def _live_runtimes(ctx):
-    """Notebook ids with a live runtime in this process (the supervisor is shared by every profile)."""
     service = ctx.services.notebook_service()
     return set(service.supervisor.notebooks) if service is not None else set()
 
@@ -157,8 +156,6 @@ async def list_notebooks(ctx, _args, _binding):
                   'running': n['notebook_id'] in live} for n in items[:100]]
     return {'summary': f'Listed {len(notebooks)} notebooks', 'data': {'notebooks': notebooks}}
 
-
-# --------------------------------------------------------------------------- Home navigation and runtime control
 
 class OpenNotebookArgs(Args):
     notebook_id: str | None = Field(default=None, pattern=r'^[a-f0-9]{32}$', description='A notebook_id from list_notebooks')
@@ -199,7 +196,6 @@ STOP_FAILED = 'Could not stop it. Use the notebook Kernel menu.'
 
 
 async def stop_runtime(ctx, args, _binding):
-    """Shut down the notebook's kernels through its own Gateway client (POST /api/kernel/shutdown's path)."""
     notebooks = ctx.services.notebooks
     if not await run_sync(notebooks.contains, args.notebook_id):
         raise ToolError('No notebook with that id in this workspace. Use a notebook_id from list_notebooks.', 'conflict')
@@ -260,13 +256,13 @@ class ReadOwnNotebookArgs(Args):
 async def read_own_notebook(ctx, args, _binding):
     document = await run_sync(ctx.services.notebooks.open, ctx.notebook_id)
     if args.cell_id:
-        matches = [cell for cell in document['cells'] if cell['id'] == args.cell_id]
-        if not matches:
+        index = next((i for i, cell in enumerate(document['cells']) if cell['id'] == args.cell_id), None)
+        if index is None:
             raise ToolError('Cell does not exist in this notebook. Use a cell_id from a read_notebook result.', 'conflict')
-        document = {**document, 'cells': matches}
+        document = {**document, 'cells': [document['cells'][index]]}
     view = notebook_view(document)
     if args.cell_id:
-        return {'summary': f"Read cell {args.cell_id}", 'data': view}
+        return {'summary': f'Read cell {index + 1}', 'data': view}
     return {'summary': f"Read notebook revision {view['revision']} ({view['cell_count']} cells)", 'data': view}
 
 
@@ -328,7 +324,7 @@ async def read_execution(ctx, args, _binding):
     except NotebookError:
         raise ToolError('No execution receipt with that id in this notebook. Use an execution_id from an execute_cell result.', 'conflict') from None
     view = receipt_view(receipt)
-    return {'summary': f"Receipt {view['execution_id']}: {view['state']}", 'data': view}
+    return {'summary': f"Checked a run of a cell: {view['state']}", 'data': view}
 
 
 # --------------------------------------------------------------------------- Home: create project + notebook
@@ -414,8 +410,7 @@ async def create_project_notebook(ctx, args, binding):
         conversation = services.app.bind_physical_notebook(notebook, location)
         origin = ctx.run['conversation_id']
         message = services.app.message_append(conversation['id'], m.MessageCreate(
-            operation_id=op + '-origin', content=clip(
-                f'Notebook created from a Home conversation (origin {origin}). Purpose: {args.purpose}', 4000)),
+            operation_id=op + '-origin', content=clip(f'Created from your Home conversation. Purpose: {args.purpose}', 4000)),
             author_role='coordinator')
         # The origin message replays by operation ID, so its identity is stable across recovery.
         # Its presence in the result is what makes the harness start a kickoff run (Phase 4D).
@@ -541,7 +536,8 @@ async def bind_roadmap(ctx, args):
                 'roadmap_id': current['id'] if current else None,
                 'roadmap_revision': current['revision'] if current else None,
                 'objective': args.objective, 'tasks': tasks, 'packages': packages,
-                'removed': [t for t in existing if t not in known.values()]}
+                'removed': [t for t in existing if t not in known.values()],
+                'removed_titles': [t['title'] for i, t in existing.items() if i not in known.values()]}
     return await run_sync(work)
 
 
@@ -550,7 +546,7 @@ def preview_roadmap(_ctx, args, binding):
             'tasks': [{'title': t['title'], 'depends_on': [next(x['title'] for x in binding['tasks'] if x['id'] == d)
                                                           for d in t['dependencies']],
                        'acceptance_criteria': t['acceptance_criteria'], 'status': t['status']} for t in binding['tasks']],
-            'removed_task_ids': binding['removed'], 'rationale': args.rationale,
+            'removed_task_ids': binding['removed'], 'removed_tasks': binding['removed_titles'], 'rationale': args.rationale,
             'packages': binding.get('packages') or [],
             'roadmap_revision': binding['roadmap_revision']}
 
@@ -611,7 +607,7 @@ async def delegate_task(ctx, args, binding):
     runtime = ctx.services.runtime
     child = await runtime.delegate(ctx.run, args.task_id, args.instructions, operation_id=ctx.operation_id,
                                    roadmap_revision=(binding or {}).get('roadmap_revision'))
-    return {'summary': f'Assigned task {args.task_id} to the Assistant', 'data': {'child_run_id': child['id'], 'task_id': args.task_id}}
+    return {'summary': f"Assigned \"{binding['title']}\" to the Assistant", 'data': {'child_run_id': child['id'], 'task_id': args.task_id}}
 
 
 # --------------------------------------------------------------------------- Coding Agent
@@ -781,11 +777,11 @@ def _execution_result(receipt):
     view = receipt_view(receipt)
     settled = receipt['state'] in TERMINAL_RECEIPTS
     if not settled:
-        summary = f"Execution {view['execution_id']} still running; outcome not yet known"
+        summary = 'The cell is still running; its outcome is not yet known'
     elif receipt['state'] == 'applied':
-        summary = f"Execution {view['execution_id']} finished: {view['status']}"
+        summary = f"Ran the cell: {view['status']}"
     else:
-        summary = f"Execution {view['execution_id']} is {receipt['state']}; no output is claimed"
+        summary = f"The cell's run is {receipt['state']}; no output is claimed"
     return {'summary': summary, 'data': view, 'status': 'ok' if view['status'] == 'ok' and receipt['state'] == 'applied' else 'error',
             'links': {'cell_id': receipt['cell_id'], 'execution_receipt_id': receipt['execution_id']}}
 
@@ -837,7 +833,7 @@ async def reconcile_execute(ctx, _args, _binding, _partial):
         return 'not_applied', None
     execution = receipt['execution_id']
     if receipt['state'] not in TERMINAL_RECEIPTS and receipt['state'] != 'completed':
-        return 'uncertain', {'summary': f'Execution {execution} outcome is unknown; it was not re-run',
+        return 'uncertain', {'summary': "The run's outcome is unknown; it was not re-run",
                              'links': {'execution_receipt_id': execution}}
     return 'succeeded', _execution_result(receipt)
 
@@ -877,17 +873,20 @@ async def bind_install(ctx, args):
 
 def preview_install(_ctx, args, binding):
     from runtime.packages import PYPI_WARNING
-    from runtime.environments import WORKSPACE_DEFAULT
-    scope = 'shared workspace environment' if binding['env_id'] == WORKSPACE_DEFAULT else 'project environment'
-    return {'title': 'Install packages', 'environment': binding['env_id'], 'scope': scope,
+    return {'title': 'Install packages', 'environment': binding['env_id'], 'scope': _env_scope(binding['env_id']),
             'specs': binding['specs'], 'explanation': args.explanation, 'warning': PYPI_WARNING}
+
+
+def _env_scope(env_id):
+    from runtime.environments import WORKSPACE_DEFAULT
+    return 'shared workspace environment' if env_id == WORKSPACE_DEFAULT else 'project environment'
 
 
 def _install_result(record):
     tail = clip('\n'.join((record.get('output_tail') or '').splitlines()[-15:]), 1500)
     specs = ', '.join(record['specs'])
     if record['state'] == 'succeeded':
-        return {'summary': f'Installed {specs} into environment {record["env_id"]}. Re-run any cell that failed on a missing import.',
+        return {'summary': f'Installed {specs} into the {_env_scope(record["env_id"])}. Re-run any cell that failed on a missing import.',
                 'data': {'install_id': record['id'], 'state': 'succeeded', 'specs': record['specs'], 'output_tail': tail},
                 'links': {'package_install_id': record['id']}}
     if record['state'] == 'failed':

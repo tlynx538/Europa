@@ -1,49 +1,91 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { all, type Message, type RecordData } from './applicationApi'
-import { agentStatus, homeConversation, newHomeConversation, pendingAgent, postHomeMessage, providerLabel, retryAgent, scopes, startRun, unknownOutcome, type AgentStatus, type RunView } from './agentApi'
+import { activeRunStates, agentStatus, cancelRun, terminalRunStates, homeConversation, newHomeConversation, pendingAgent, postHomeMessage, providerLabel, retryAgent, scopes, startRun, unknownOutcome, type AgentStatus, type RunView } from './agentApi'
 import { AgentText } from './AgentText'
-import { AgentRunPanel, useAgentRuns } from './AgentRun'
+import { ApprovalCard, toolLabel, useAgentRuns } from './AgentRun'
 import type { Navigate } from './Navigation'
 import { consumeKickoffFocus, requestKickoffFocus } from './kickoffFocus'
+import { profileKey } from './profileStorage'
+import { workspaceChanged } from './workspaceCreate'
 import './agent.css'
 
 export const homeDraftKey = (conversation: string) => `europa.agent.draft.${conversation}`
 const UNKNOWN = 'Starting the Assistant has an unknown outcome.'
-// A succeeded call of these tools changed what Home shows (files or runtimes).
-const WORKSPACE_TOOLS = ['create_project_notebook', 'stop_runtime']
+const FILES_CHANGING_TOOLS = ['create_project_notebook', 'stop_runtime']
+const SUGGESTIONS = ['What notebooks do I have?', 'What is running right now?', 'Start a new project']
 
-/** Agent status, fetched once unless `skip`. Null while loading, unavailable or malformed. */
-export function useAgentStatus(skip = false) {
+export function HomeCoordinator({ navigate }: { navigate: Navigate }) {
   const [status, setStatus] = useState<AgentStatus | null>(null)
   useEffect(() => {
-    if (skip) return
     let alive = true
     agentStatus().then(value => { if (alive) setStatus(value) }).catch(() => { /* unavailable: render nothing */ })
     return () => { alive = false }
-  }, [skip])
-  return status
-}
-
-/** Home's Assistant dock. `status` comes from the caller when it already has it; otherwise it is fetched. Renders nothing when agents are disabled. */
-export function HomeCoordinator({ status: given, navigate, onWorkspaceChanged }: { status?: AgentStatus | null; navigate: Navigate; onWorkspaceChanged?: () => void }) {
-  const fetched = useAgentStatus(given !== undefined)
-  const status = given ?? fetched
+  }, [])
   if (status?.enabled !== true) return null
-  return <CoordinatorPanel status={status} navigate={navigate} onWorkspaceChanged={onWorkspaceChanged} />
+  return <AssistantLauncher status={status} navigate={navigate} />
 }
 
-function CoordinatorPanel({ status, navigate, onWorkspaceChanged }: { status: AgentStatus; navigate: Navigate; onWorkspaceChanged?: () => void }) {
+function AssistantLauncher({ status, navigate }: { status: AgentStatus; navigate: Navigate }) {
+  // Open state is per profile; the panel opens with focus in the composer only when the owner opened it.
+  const [open, setOpen] = useState(() => localStorage.getItem(profileKey('assistant.open')) === '1')
+  const [opened, setOpened] = useState(false)
+  const launcher = useRef<HTMLButtonElement>(null), restore = useRef(false)
+  const toggle = (next: boolean) => {
+    localStorage.setItem(profileKey('assistant.open'), next ? '1' : '0')
+    setOpen(next); setOpened(next); restore.current = !next
+  }
+  useEffect(() => { if (!open && restore.current) { restore.current = false; launcher.current?.focus() } }, [open])
+  return <>
+    {open && <AssistantPanel status={status} navigate={navigate} focusComposer={opened} onClose={() => toggle(false)} />}
+    <button ref={launcher} type="button" className="assistant-launcher" aria-label="Open Assistant" aria-expanded={open} aria-controls={open ? 'assistant-panel' : undefined} title="Assistant" onClick={() => toggle(!open)}>
+      {open
+        ? <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        : <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9zM18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z" /></svg>}
+    </button>
+  </>
+}
+
+function RunActivity({ run, onChanged }: { run: RunView; onChanged: () => void }) {
+  const [stopping, setStopping] = useState(false), [error, setError] = useState('')
+  const calls = run.tool_calls
+  const working = activeRunStates.includes(run.state), live = !terminalRunStates.includes(run.state)
+  const label = run.state === 'waiting_for_approval' ? 'Waiting for your approval'
+    : run.state === 'cancelling' ? 'Stopping' : working ? 'Working'
+    : run.state === 'cancelled' ? 'Stopped'
+    : calls.length ? `Used ${calls.length} ${calls.length === 1 ? 'tool' : 'tools'}` : null
+  const stop = async () => {
+    setStopping(true); setError('')
+    try { await cancelRun(run.id); onChanged() } catch (e) { setError(`Stopping has an unknown outcome: ${e instanceof Error ? e.message : String(e)}`) }
+    finally { setStopping(false) }
+  }
+  return <div className="assistant-activity" data-run={run.id} data-state={run.state}>
+    {label && <div className="assistant-activity-line">
+      {calls.length ? <details><summary><span className={working ? 'agent-activity' : undefined}>{label}</span></summary>
+        <ul className="agent-calls">{calls.map(call => <li key={call.id} data-state={call.state}><span>{toolLabel(call.name)}</span>{call.summary && <p className="tool-detail" title={call.summary}>{call.summary}</p>}</li>)}</ul>
+      </details> : <span className={working ? 'agent-activity' : undefined}>{label}</span>}
+      {live && run.state !== 'cancelling' && <button type="button" className="assistant-stop" disabled={stopping} onClick={() => void stop()}>Stop</button>}
+    </div>}
+    {run.approvals.filter(approval => approval.state === 'pending').map(approval => <ApprovalCard key={approval.id} approval={approval} onDecided={onChanged} />)}
+    {run.state === 'failed' && run.error && <p role="alert" className="agent-error">{run.error}</p>}
+    {run.state === 'interrupted' && <p className="agent-warning">The server restarted while an action was in progress and its outcome could not be verified, so it was not retried. Check the workspace before asking again.</p>}
+    {error && <p role="alert" className="agent-error">{error}</p>}
+  </div>
+}
+
+function AssistantPanel({ status, navigate, focusComposer, onClose }: { status: AgentStatus; navigate: Navigate; focusComposer: boolean; onClose: () => void }) {
   const [conversation, setConversation] = useState<string>()
   const [messages, setMessages] = useState<RecordData<Message>[]>([])
   const [draft, setDraft] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [unknown, setUnknown] = useState(false)
-  const thread = useRef<HTMLDivElement>(null), lock = useRef(false), created = useRef<Set<string> | null>(null)
-  const workspaceChanged = useRef(onWorkspaceChanged); workspaceChanged.current = onWorkspaceChanged
+  const panel = useRef<HTMLElement>(null), thread = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null)
+  const lock = useRef(false), created = useRef<Set<string> | null>(null)
 
   useEffect(() => {
     let alive = true
     homeConversation().then(record => { if (alive) setConversation(record.id) }).catch(e => { if (alive) setError(`Assistant unavailable: ${String(e)}`) })
     return () => { alive = false }
   }, [])
+  useEffect(() => { if (focusComposer) panel.current?.focus() }, [focusComposer])
+  useEffect(() => { if (focusComposer && conversation) input.current?.focus() }, [focusComposer, conversation])
   const loadMessages = useCallback(async (id = conversation) => {
     if (!id) return
     try { setMessages(await all<Message>(`/conversations/${encodeURIComponent(id)}/messages`)) }
@@ -58,15 +100,21 @@ function CoordinatorPanel({ status, navigate, onWorkspaceChanged }: { status: Ag
   }, [conversation, loadMessages])
 
   const onRunsChanged = useCallback((runs: RunView[]) => {
-    const succeeded = runs.flatMap(run => run.tool_calls).filter(call => WORKSPACE_TOOLS.includes(call.name) && call.state === 'succeeded').map(call => call.id)
+    const succeeded = runs.flatMap(run => run.tool_calls).filter(call => FILES_CHANGING_TOOLS.includes(call.name) && call.state === 'succeeded').map(call => call.id)
     const known = created.current
     created.current = new Set(succeeded)
-    if (known && succeeded.some(id => !known.has(id))) workspaceChanged.current?.()
+    if (known && succeeded.some(id => !known.has(id))) dispatchEvent(new Event(workspaceChanged))
     void loadMessages()
   }, [loadMessages])
   const { runs, error: runError, refresh } = useAgentRuns(conversation, true, onRunsChanged)
 
   useLayoutEffect(() => { if (thread.current) thread.current.scrollTop = thread.current.scrollHeight }, [messages.length, runs.length])
+  useLayoutEffect(() => {
+    const box = input.current
+    if (!box) return
+    box.style.height = 'auto'
+    box.style.height = `${box.scrollHeight}px`
+  }, [draft])
 
   const updateDraft = (value: string) => {
     setDraft(value)
@@ -112,42 +160,56 @@ function CoordinatorPanel({ status, navigate, onWorkspaceChanged }: { status: Ag
     setMessages([]); setConversation(record.id)
   })
 
-  // A notebook the Assistant just created opens on its kickoff questions.
   const openCreated = (id: string) => { requestKickoffFocus(id); void navigate(`/notebooks/${id}`).then(moved => { if (!moved) consumeKickoffFocus() }) }
 
-  return <aside className="assistant-dock home-coordinator" aria-label="Assistant">
-    <header className="assistant-dock-header"><h2 className="home-coordinator-title">Assistant</h2> <span className="home-provider">{providerLabel(status)}</span></header>
-    <div className="home-thread" ref={thread} role="log" aria-label="Assistant conversation">
-      {!messages.length && <p className="home-empty">Ask what is in your workspace, what is running, or to open a notebook. The Assistant creates a project only when you ask, and nothing without your approval.</p>}
+  return <section ref={panel} id="assistant-panel" className="assistant-panel home-coordinator" role="dialog" aria-label="Assistant" tabIndex={-1}
+    onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.stopPropagation(); onClose() } }}>
+    <header className="assistant-header">
+      <h2>Assistant</h2>
+      <button type="button" className="assistant-icon" aria-label="New chat" title="New chat" disabled={busy || unknown} onClick={() => void fresh()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h8M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" /></svg>
+      </button>
+      <button type="button" className="assistant-icon" aria-label="Close Assistant" title="Close" onClick={onClose}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+      </button>
+    </header>
+    <div className="home-thread assistant-thread" ref={thread} role="log" aria-label="Assistant conversation">
+      {!messages.length && <div className="assistant-empty">
+        <p className="assistant-greeting">How can I help?</p>
+        <p>Ask about your files and what is running, or start something new. Nothing is created without your approval.</p>
+        <div className="assistant-suggestions">{SUGGESTIONS.map(text => <button key={text} type="button" disabled={!conversation} onClick={() => { updateDraft(text); input.current?.focus() }}>{text}</button>)}</div>
+      </div>}
       {messages.map(message => {
-        const author = message.data.author_role === 'user' ? 'user' : 'coordinator'
-        return <div key={message.id} className="home-turn">
-          <article className="home-message" data-author={author} id={`home-message-${message.id}`}>
-            <h4>{author === 'user' ? 'You' : 'Assistant'}</h4>
-            <AgentText author={author === 'user' ? 'user' : 'coordinator'} content={message.data.content} />
-            {author === 'coordinator' && message.data.notebook_id && <button type="button" onClick={() => openCreated(message.data.notebook_id!)}>Open notebook</button>}
+        const owner = message.data.author_role === 'user'
+        return <div key={message.id} className="assistant-turn">
+          <article className={owner ? 'assistant-owner' : 'assistant-reply'} data-author={owner ? 'user' : 'coordinator'} id={`home-message-${message.id}`}>
+            <h3 className="visually-hidden">{owner ? 'You' : 'Assistant'}</h3>
+            <AgentText author={owner ? 'user' : 'coordinator'} content={message.data.content} />
+            {!owner && message.data.notebook_id && <button type="button" className="assistant-open" onClick={() => openCreated(message.data.notebook_id!)}>Open notebook</button>}
           </article>
-          {runs.filter(run => run.trigger_message_id === message.id).map(run => <Fragment key={run.id}>
-            <AgentRunPanel run={run} onChanged={refresh} />
+          {runs.filter(run => run.trigger_message_id === message.id).map(run => <div key={run.id} className="assistant-run">
+            <RunActivity run={run} onChanged={refresh} />
             {/* The reply already offers Open notebook for the notebook it links; only other opened notebooks get a button here. */}
             {run.tool_calls.filter(call => call.name === 'open_notebook' && call.state === 'succeeded' && typeof call.data?.notebook_id === 'string'
               && messages.find(item => item.id === run.result?.message_id)?.data.notebook_id !== call.data.notebook_id).map(call =>
               <button key={call.id} type="button" className="assistant-open" onClick={() => void navigate(`/notebooks/${call.data!.notebook_id as string}`)}>Open notebook</button>)}
-          </Fragment>)}
+          </div>)}
         </div>
       })}
     </div>
-    {unknown && <p role="status" className="agent-warning">{UNKNOWN} <button type="button" disabled={busy} onClick={() => void retry()}>Retry</button></p>}
-    {(error || runError) && <p role="alert" className="agent-error">{error || runError}</p>}
-    <form className="home-composer" onSubmit={event => { event.preventDefault(); void send() }}>
-      <label htmlFor="home-coordinator-message" className="dashboard-sr">Message the Assistant</label>
-      <textarea id="home-coordinator-message" rows={2} maxLength={32000} placeholder="Ask Europa…" value={draft} disabled={!conversation}
-        onChange={event => updateDraft(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() } }} />
-      <div className="home-composer-buttons">
-        <button type="submit" disabled={busy || unknown || !conversation || !draft.trim()}>Send</button>
-        <button type="button" disabled={busy || unknown} onClick={() => void fresh()}>New</button>
+    {unknown && <p role="status" className="agent-warning assistant-notice">{UNKNOWN} <button type="button" disabled={busy} onClick={() => void retry()}>Retry</button></p>}
+    {(error || runError) && <p role="alert" className="agent-error assistant-notice">{error || runError}</p>}
+    <form className="assistant-composer" onSubmit={event => { event.preventDefault(); void send() }}>
+      <div className="assistant-input">
+        <label htmlFor="home-coordinator-message" className="visually-hidden">Message the Assistant</label>
+        <textarea ref={input} id="home-coordinator-message" rows={1} maxLength={32000} placeholder="Ask Europa…" value={draft} disabled={!conversation}
+          onChange={event => updateDraft(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send() } }} />
+        <button type="submit" className="assistant-send" aria-label="Send" title="Send" disabled={busy || unknown || !conversation || !draft.trim()}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+        </button>
       </div>
+      <p className="assistant-footer">{providerLabel(status)}</p>
     </form>
-  </aside>
+  </section>
 }

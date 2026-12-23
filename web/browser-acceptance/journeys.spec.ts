@@ -32,7 +32,7 @@ for (const context of ['project', 'standalone', 'catalog'] as const) {
       const response = await request.post(`/api/workspace/${context === 'project' ? 'projects' : 'folders'}`, { data: { path: directory, operation_id: crypto.randomUUID() } }); expect(response.status()).toBe(201)
       const created = await request.post('/api/workspace/notebooks', { data: { path: `${directory}/${title}.ipynb`, operation_id: crypto.randomUUID() } }); expect(created.status()).toBe(201)
       id = (await created.json()).notebook_id
-      await page.goto('/')
+      await page.goto('/browse')
       await page.getByRole('button', { name: directory + (context === 'project' ? ' Project' : ''), exact: true }).click()
       await page.getByRole('button', { name: title + '.ipynb', exact: true }).click()
     }
@@ -60,6 +60,8 @@ for (const context of ['project', 'standalone', 'catalog'] as const) {
     await capture(page, `${context}-editor`)
     await fileMenu(page, 'Return Home')
     await expect(page).toHaveURL(/\/$/)
+    await page.getByRole('button', { name: 'Open files', exact: true }).click()
+    await expect(page).toHaveURL(/\/browse$/)
     await waitForSessionState(request, info, { id }, 'Idle')
     const row = await findSessionRow(page, title)
     await expect(row.getByRole('cell', { name: 'Idle', exact: true })).toBeVisible()

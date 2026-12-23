@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { HeaderSlot, SidePanel, usePanels } from './Layout'
 import { TaskEditor } from './TaskEditor'
 import { all, change, pendingMutation, retryMutation, rawTask, type RecordData, type Project, type Roadmap, type Conversation, type Message, type Comment, type Activity, type Task, type TaskView } from './applicationApi'
@@ -8,12 +8,13 @@ import { projectConversation } from './conversationProjection'
 import { ConversationComposer, clearSentDraft, type CellReference } from './ConversationComposer'
 import { InlineCommentComposer, clearSentCommentDraft } from './InlineCommentComposer'
 import { activeRunStates, agentStatus, assignTask, cancelRun, pendingAgent, retryAgent, scopes, startRun, terminalRunStates, unknownOutcome, type RunView } from './agentApi'
-import { AgentRunPanel, CELL_TOOLS, activityLine, linkedCell, toolLabel, useAgentRuns } from './AgentRun'
+import { AgentRunPanel, activityLine, linkedCell, toolLabel, useAgentRuns } from './AgentRun'
 import { AgentText, roleName } from './AgentText'
 import { NotebookThread, RunWorkLog, ThreadMessageBody, WorkingLine, type ThreadItem } from './NotebookThread'
 import type { Output } from './Output'
 import { consumeKickoffFocus, editingCell, kickoffFocusPending, openQuestion } from './kickoffFocus'
 import { profileKey } from './profileStorage'
+import { messageTone } from './messageTone'
 
 
 /** Saves a file (such as a dataset) into the notebook's own folder. Never replaces an existing file.
@@ -34,6 +35,25 @@ function DatasetUpload({ notebookId }: { notebookId: string }) {
     onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = '' }} /></label>
     {status && <p role="status">{status}</p>}</div>
 }
+function QuietText({ children }: { children: ReactNode }) {
+  const frame = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false), [long, setLong] = useState(false)
+  useLayoutEffect(() => {
+    const outer = frame.current, inner = content.current
+    if (!outer || !inner) return
+    const measure = () => setLong(inner.offsetHeight > outer.clientHeight + 1)
+    const observer = new ResizeObserver(measure)
+    observer.observe(outer); observer.observe(inner)
+    measure()
+    return () => observer.disconnect()
+  }, [])
+  return <>
+    <div ref={frame} className="quiet-text" data-open={open || undefined}><div ref={content}>{children}</div></div>
+    {(long || open) && <button type="button" className="quiet-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
+  </>
+}
+type Awaiting = { kind: 'question'; messageId: string } | { kind: 'approval'; approvalId: string } | null
+
 const UNKNOWN_START = 'Starting the Assistant has an unknown outcome.'
 const ANSWER_PLACEHOLDER = "Answer the Assistant's questions…"
 
@@ -245,6 +265,8 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     return run.trigger_message_id
   }
   const question = agentEnabled ? openQuestion(messages) : null
+  const pendingApproval = runs.flatMap(r => r.approvals).filter(a => a.state === 'pending').at(-1)
+  const awaiting: Awaiting = question ? { kind: 'question', messageId: question.id } : pendingApproval ? { kind: 'approval', approvalId: pendingApproval.id } : null
   // The upload box belongs only to a question whose ask_owner call requested an upload.
   const uploadAsked = !!question && runs.some(r => r.tool_calls.some(c => c.name === 'ask_owner' && c.data?.message_id === question.id && c.data?.request_upload === true))
   // Cell-changing approvals wait for the owner's drafts and the bound revision (see ApprovalCard).
@@ -266,8 +288,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   const runLabels: Record<string, string> = { queued: 'queued', running: 'running', cancelling: 'stopping', waiting_for_approval: 'waiting for your approval' }
   const taskRun = (roadmap: RecordData<Roadmap>, task: Task) => runs.filter(r => r.role === 'coding_agent' && r.task?.roadmap_id === roadmap.id
     && r.task?.task_id === task.id && !terminalRunStates.includes(r.state)).at(-1)
-  const showApproval = (runId: string) => {
-    const card = document.querySelector<HTMLElement>(`[data-run="${runId}"] .agent-approval`)
+  const revealApproval = (card: HTMLElement | null) => {
     if (!card) return
     card.scrollIntoView({ block: 'center' })
     const approve = card.querySelector<HTMLButtonElement>('button.agent-approve:not(:disabled)')
@@ -276,12 +297,11 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   const verifiedBy = (task: TaskView) => {
     if (task.status !== 'completed' || task.accepted_by !== 'coding_agent') return undefined
     const evidence = [...task.evidence].reverse().find(e => e.execution_receipt_id || e.cell_ids?.length)
-    if (evidence?.execution_receipt_id) return `Completed by the Assistant — verified by receipt ${evidence.execution_receipt_id.slice(0, 8)}`
-    return `Completed by the Assistant — verified by notes ${(evidence?.cell_ids ?? []).map(c => c.slice(0, 8)).join(', ')}`
+    return `Completed by the Assistant — verified by ${evidence?.execution_receipt_id ? 'a run of its cell' : 'its notes'}`
   }
   const taskAgentStatus = (roadmap: RecordData<Roadmap>, task: TaskView) => {
     const active = agentEnabled ? taskRun(roadmap, task) : undefined
-    if (active?.state === 'waiting_for_approval') return <span className="agent-task-status waiting">Waiting for your approval <button type="button" onClick={() => showApproval(active.id)}>Show approval</button></span>
+    if (active?.state === 'waiting_for_approval') return <span className="agent-task-status waiting">Waiting for your approval <button type="button" onClick={() => revealApproval(document.querySelector<HTMLElement>(`[data-run="${active.id}"] .agent-approval`))}>Show approval</button></span>
     if (active) return <span className="agent-task-status working">Assistant working · {runLabels[active.state] ?? active.state}</span>
     if (task.status === 'blocked') return <span className="agent-task-status blocked">Blocked: {task.explanation}</span>
     return null
@@ -325,7 +345,8 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   const runPanels = (message: RecordData<Message>) => {
     const own = runs.filter(r => !r.parent_run_id && runAnchor(r) === message.id)
     return own.length > 0 && <div className="agent-stream">{own.map(r => <AgentRunPanel key={r.id} run={r} onChanged={runsChanged}
-      onRevealCell={cell => void jump(notebookId, cell)} children={runs.filter(child => child.parent_run_id === r.id)} guard={editGuard} quiet workLog={workLog} />)}</div>
+      onRevealCell={cell => void jump(notebookId, cell)} children={runs.filter(child => child.parent_run_id === r.id)} guard={editGuard} quiet workLog={workLog}
+      awaiting={awaiting?.kind === 'approval' ? awaiting.approvalId : null} />)}</div>
   }
   const retryPending = async () => {
     const operation = pendingMutation()
@@ -343,38 +364,23 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   }
   const projection = projectConversation(notebookId ?? '', project?.id ?? '', cells.map(c => c.id), conversation ?? undefined, messages, member ? comments : [])
   const messageView = (m: RecordData<Message>, scope?: string) => <Fragment key={m.id}>{messageArticle(m, scope)}{runPanels(m)}</Fragment>
-  // Agent narration (status notes, empty replies, Coding Agent turns that changed no cell) folds into one
-  // closed "Agent activity" line per stretch. A message whose run waits for approval always stays visible.
-  const quietMessage = (m: RecordData<Message>) => {
-    if (!agentEnabled || m.data.author_role === 'user') return false
-    if (runs.some(r => (r.trigger_message_id === m.id || runAnchor(r) === m.id) && r.approvals.some(a => a.state === 'pending'))) return false
-    if (m.data.author_role === 'system/tool' || m.data.content.startsWith('(No reply was produced.)')) return true
-    if (m.data.author_role !== 'coding_agent') return false
-    const run = runs.find(r => r.result?.message_id === m.id)
-    return !run?.tool_calls.some(c => CELL_TOOLS.includes(c.name) && c.state === 'succeeded')
-  }
-  const stream = (list: RecordData<Message>[], scope?: string) => {
-    const out: ReactNode[] = []
-    for (let i = 0; i < list.length;) {
-      if (!quietMessage(list[i])) { out.push(messageView(list[i], scope)); i++; continue }
-      const group: RecordData<Message>[] = []
-      while (i < list.length && quietMessage(list[i])) group.push(list[i++])
-      out.push(<details className="agent-quiet" key={`quiet-${group[0].id}`}><summary>Agent activity · {group.length}</summary>{group.map(m => messageView(m, scope))}</details>)
-    }
-    return out
-  }
+  const stream = (list: RecordData<Message>[], scope?: string) => list.map(m => messageView(m, scope))
   const timeOf = (createdAt: number) => <time dateTime={new Date(createdAt * 1000).toISOString()} title={new Date(createdAt * 1000).toLocaleString()}>{new Date(createdAt * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
   const messageArticle = (m: RecordData<Message>, scope?: string) => {
-    const author = m.data.author_role, needsInput = m.data.state === 'needs_input'
+    const author = m.data.author_role, needsInput = m.data.state === 'needs_input', tone = messageTone(m, runs)
+    const quiet = tone === 'narration' || tone === 'system'
     const cell = cells.find(c => c.id === m.data.cell_id)
-    return <article data-author={author} data-needs-input={needsInput ? 'true' : undefined} className={`message ${m.data.parent_id ? 'reply' : ''}`} id={`message-${m.id}`} key={m.id}>
-      <div className="message-meta"><strong>{roleName(author)}{needsInput && author !== 'coordinator' ? ' · Needs input' : ''}</strong>{timeOf(m.created_at)}{needsInput && author === 'coordinator' && <span className="needs-input-marker">Needs your input</span>}</div>
+    const text = <AgentText author={author} content={m.data.content} body={<ThreadMessageBody id={m.id} author={author} />} source={cell?.source} outputs={cell?.outputs} />
+    return <article data-author={author} data-tone={tone} data-needs-input={needsInput ? 'true' : undefined} data-awaiting={awaiting?.kind === 'question' && awaiting.messageId === m.id ? 'true' : undefined}
+      className={`message ${m.data.parent_id ? 'reply' : ''}`} id={`message-${m.id}`} key={m.id}>
+      {quiet ? <span className="visually-hidden">{roleName(author)}</span>
+        : <div className="message-meta"><strong>{roleName(author)}{needsInput && author !== 'coordinator' ? ' · Needs input' : ''}</strong>{timeOf(m.created_at)}{needsInput && author === 'coordinator' && <span className="needs-input-marker">Needs your input</span>}</div>}
       {scope && <small>{scope}</small>}
       {m.data.cell_id && <small>{cellLabel(m.data.cell_id)} reference{!cell ? ' · historical missing cell' : ''}</small>}
       {m.data.parent_id && <a href={`#message-${m.data.parent_id}`}>In reply to message</a>}
-      <AgentText author={author} content={m.data.content} body={<ThreadMessageBody id={m.id} author={author} />} source={cell?.source} outputs={cell?.outputs} />
+      {quiet ? <QuietText>{text}</QuietText> : text}
       {uploadAsked && question?.id === m.id && notebookId && <DatasetUpload notebookId={notebookId} />}
-      <div className="message-actions"><button type="button" className="message-action" aria-label="Reply to message" onClick={() => setReply(m.id)}>Reply</button></div>
+      {!quiet && <div className="message-actions"><button type="button" className="message-action" aria-label="Reply to message" onClick={() => setReply(m.id)}>Reply</button></div>}
     </article>
   }
   const commentMeta = (record: RecordData<Comment>) => <div className="message-meta"><strong>{roleName(record.data.author_role)}</strong>{timeOf(record.created_at)}</div>
@@ -404,16 +410,18 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
       {stream(projection.orphanMessages, 'Missing cell reference · historical message')}
       {stream(projection.orphanPlacement, 'Missing placement cell · historical message')}
       {projection.orphanComments.length > 0 && <section aria-label="Comments on missing cells"><h3>Comments on missing cells</h3>{projection.orphanComments.map(commentView)}</section>}
-      {legacy.length > 0 && <section className="legacy-history" aria-label="Historical notebook conversations"><h3>Historical notebook conversations · read-only</h3>{legacy.map(({ conversation: thread, messages: history }) => <div key={thread.id}><h4>{thread.data.title} · {thread.id}</h4>{history.filter(m => (!m.notebook_id || m.notebook_id === notebookId) && (!m.data.notebook_id || m.data.notebook_id === notebookId)).map(m => <article className="message" data-author={m.data.author_role} key={m.id}><strong>{roleName(m.data.author_role)}</strong><small> · {m.id}</small>{m.data.cell_id && <small> · {cellLabel(m.data.cell_id)}{!cells.some(c => c.id === m.data.cell_id) ? ' · Missing cell reference' : ''}</small>}<p>{m.data.content}</p></article>)}</div>)}</section>}
+      {legacy.length > 0 && <section className="legacy-history" aria-label="Historical notebook conversations"><h3>Historical notebook conversations · read-only</h3>{legacy.map(({ conversation: thread, messages: history }) => <div key={thread.id}><h4>{thread.data.title}</h4>{history.filter(m => (!m.notebook_id || m.notebook_id === notebookId) && (!m.data.notebook_id || m.data.notebook_id === notebookId)).map(m => <article className="message" data-author={m.data.author_role} key={m.id}><strong>{roleName(m.data.author_role)}</strong>{m.data.cell_id && <small> · {cellLabel(m.data.cell_id)}{!cells.some(c => c.id === m.data.cell_id) ? ' · Missing cell reference' : ''}</small>}<p>{m.data.content}</p></article>)}</div>)}</section>}
 
       {error && <p role="alert" className="alert">{error}</p>}{pending && <div className="alert"><p>An operation has an unknown outcome. Retry the identical operation safely; no new operation ID will be created.</p><button disabled={busy || retryWaiting} onClick={() => void run(retryPending, pendingMutation()?.path !== `/conversations/${conversation?.id}/messages`)}>Retry pending operation</button></div>}
     </section>,
-    composer: notebookId ? <div className="composer-shell" ref={composerShell}>{!conversation && <div className="composer-status" role={canonicalError ? 'alert' : 'status'}>{canonicalError ? <>Conversation unavailable. <button onClick={retryCanonical}>Retry conversation</button></> : 'Loading conversation…'}</div>}
+    composer: notebookId ? <div className="composer-shell" ref={composerShell} data-awaiting={awaiting?.kind}>{!conversation && <div className="composer-status" role={canonicalError ? 'alert' : 'status'}>{canonicalError ? <>Conversation unavailable. <button onClick={retryCanonical}>Retry conversation</button></> : 'Loading conversation…'}</div>}
       {conversation && agentEnabled && runUnknown && <p role="alert" className="agent-warning agent-stream-alert">{UNKNOWN_START} <button type="button" disabled={runBusy} onClick={() => void retryRun()}>Retry</button></p>}
       {conversation && agentEnabled && (runError || runsError) && <p role="alert" className="agent-error agent-stream-alert">{runError || runsError}</p>}
       {conversation && working && <WorkingLine />}
       {conversation && <ConversationComposer key={`${notebookId}.${conversation.id}`} stop={activeRun ? { busy: stoppingAgent, onStop: stopActive } : null}
-        tools={agentEnabled && <label className="agent-ask" title="Send your message to the Assistant as well"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(profileKey('agent.ask'), event.target.checked ? '1' : '0') }} />Ask Assistant</label>} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
+        notice={awaiting?.kind === 'question' ? 'The Assistant is waiting for your answer'
+          : awaiting && <button type="button" className="composer-notice-link" onClick={() => revealApproval(document.querySelector<HTMLElement>('.agent-approval[data-awaiting]'))}>Review the proposal above to continue</button>}
+        tools={agentEnabled && <label className="agent-ask" title="Send your message to the Assistant as well"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(profileKey('agent.ask'), event.target.checked ? '1' : '0') }} />Ask Assistant</label>} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={awaiting?.kind === 'question' ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
 
   }
   return <div className="workspace">{renderNotebook && <NotebookThread items={threadItems} runs={runs} activity={working} turns={turns} onCancel={stopActive}>{renderNotebook(canvas)}</NotebookThread>}{contextNotice && <HeaderSlot><small className="context-note">{contextNotice}</small></HeaderSlot>}<SidePanel side="left"><h2>Plan</h2>

@@ -36,7 +36,7 @@ test('fixture workspace opens project and notebook without starting runtime, pre
   page.on('request', req => {
     if (req.method() === 'POST' && /\/(?:kernels|sessions|execute)(?:\/|$)/.test(new URL(req.url()).pathname)) runtimePosts.push(req.url())
   })
-  await page.goto('/')
+  await page.goto('/browse')
   await expect(page.getByRole('tab', { name: 'Files', exact: true })).toBeVisible()
   await capture(page, 'home-desktop.png')
   expect(runtimePosts).toEqual([])
@@ -64,18 +64,19 @@ test('fixture workspace opens project and notebook without starting runtime, pre
   await expect(page.locator('footer.status')).toContainText('Document saved')
   await page.goForward()
   await expect(page).toHaveURL(new RegExp(`/projects/${projectId}$`))
+  // The wordmark opens User Home, which lists the notebook under Recent.
   await page.getByRole('link', { name: 'Europa', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
-  await page.getByRole('button', { name: 'Recent notebooks' }).click()
-  await expect(page.getByRole('menuitem', { name: /H1 fixture notes/ }).first()).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: /H1 fixture notes/ }).first()).toContainText('Catalog / H1 fixture folder')
+  const recent = page.getByRole('list', { name: 'Recent notebooks' }).getByRole('button', { name: /H1 fixture notes/ }).first()
+  await expect(recent).toBeVisible()
+  await expect(recent).toContainText('Catalog / H1 fixture folder')
   await capture(page, 'home-with-recent.png')
-  await page.keyboard.press('Escape')
   expect(runtimePosts).toEqual([])
 
   await page.setViewportSize({ width: 390, height: 844 })
   await noOverflow(page)
   await capture(page, 'home-mobile.png')
+  await page.goto('/browse')
   await page.getByRole('menubar').getByRole('menuitem', { name: 'File', exact: true }).click()
   await page.getByRole('menuitem', { name: 'Older projects', exact: true }).click()
   await page.getByRole('link', { name: 'H1 fixture folder', exact: true }).last().click()
@@ -103,7 +104,6 @@ test('returning Home before history POST completes updates server recents when i
   await visitStarted
   await page.getByRole('link', { name: 'Europa', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
-  await page.getByRole('button', { name: 'Recent notebooks' }).click()
   const recentItems = async () => (await (await request.get(`${api}/dashboard/recent`)).json()).items as { id: string }[]
   expect((await recentItems()).some(item => item.id === id)).toBe(false)
   releaseVisit()

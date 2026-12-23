@@ -2,15 +2,16 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { request } from './api'
 import { recentVisitRecorded } from './Home'
 import type { SessionState } from './Dashboard'
+import { workspaceChanged } from './workspaceCreate'
 
-export type RecentNotebook = { id: string; title: string; location: string; available: boolean; opened_at: number }
+export type RecentNotebook = { id: string; title: string; location: string; available: boolean; opened_at: number; project: { id: string; path: string } | null }
 export type ObservedSession = { id: string; title: string; location: string; available: boolean; state: SessionState; reason: string; last_activity: number | null; observed_at: number | null; expires_at: number | null }
 type Page = { items: ObservedSession[]; next_cursor: string | null }
 
 // One bounded page at a time. No requests when hidden; at most six automatic
 // refreshes per activation/manual refresh, then explicit Refresh. Never replay execution.
 export function useDashboardData(running: boolean) {
-  const [recent, setRecent] = useState<RecentNotebook[]>([]), [recentError, setRecentError] = useState('')
+  const [recent, setRecent] = useState<RecentNotebook[]>([]), [recentError, setRecentError] = useState(''), [recentLoaded, setRecentLoaded] = useState(false)
   const [page, setPage] = useState<Page>({ items: [], next_cursor: null }), [loading, setLoading] = useState(false)
   const [sessionError, setSessionError] = useState(''), [refresh, setRefresh] = useState(0), [history, setHistory] = useState<string[]>([])
   const [now, setNow] = useState(() => Date.now() / 1000), [paused, setPaused] = useState(false)
@@ -20,13 +21,15 @@ export function useDashboardData(running: boolean) {
     const controller = new AbortController(); recentController.current = controller
     void request<{ items: RecentNotebook[] }>('/dashboard/recent', { signal: controller.signal }).then(data => {
       if (!Array.isArray(data.items)) throw new Error('Invalid recent response')
-      if (!controller.signal.aborted) { setRecent(data.items); setRecentError('') }
-    }).catch(() => { if (!controller.signal.aborted) { setRecent([]); setRecentError('Recent notebooks unavailable') } })
+      if (!controller.signal.aborted) { setRecent(data.items); setRecentError(''); setRecentLoaded(true) }
+    }).catch(() => { if (!controller.signal.aborted) { setRecent([]); setRecentError('Recent notebooks unavailable'); setRecentLoaded(true) } })
   }, [])
   useEffect(() => {
     refreshRecent()
+    const changed = () => { refreshRecent(); setRefresh(value => value + 1) }
     addEventListener(recentVisitRecorded, refreshRecent)
-    return () => { recentController.current?.abort(); removeEventListener(recentVisitRecorded, refreshRecent) }
+    addEventListener(workspaceChanged, changed)
+    return () => { recentController.current?.abort(); removeEventListener(recentVisitRecorded, refreshRecent); removeEventListener(workspaceChanged, changed) }
   }, [refreshRecent])
   const pageKey = useRef<string | null>(null)
   const cursor = history.at(-1)
@@ -65,7 +68,7 @@ export function useDashboardData(running: boolean) {
   const ageNow = Math.max(now, Date.now() / 1000)
   const expired = page.items.some(item => item.expires_at !== null && item.expires_at <= ageNow)
   const sessions = page.items.map(item => item.expires_at !== null && item.expires_at <= ageNow ? { ...item, state: 'Unknown' as const, reason: 'Observation expired; refresh to verify', observed_at: null } : item)
-  return { recent, recentError, refreshRecent, sessions, loading, sessionError,
+  return { recent, recentError, recentLoaded, refreshRecent, sessions, loading, sessionError,
     sessionNotice: expired ? 'Observation expired. Refresh to verify current state.' : paused ? 'Automatic refresh paused. Refresh to continue.' : '',
     refreshSessions: () => setRefresh(value => value + 1),
     next: page.next_cursor ? () => setHistory(value => [...value, page.next_cursor!]) : undefined,

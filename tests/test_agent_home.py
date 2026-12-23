@@ -125,8 +125,7 @@ async def test_approved_creation_makes_exactly_the_previewed_resources(make):
     assert len(origin) == 2 and origin[0]['data']['author_role'] == 'coordinator'
     assert origin[0]['id'] == data['origin_message_id']
     assert (origin[1]['data']['author_role'], origin[1]['data']['content']) == ('coordinator', 'Kickoff noted.')
-    assert origin[0]['data']['content'] == (f'Notebook created from a Home conversation (origin {conversation}). '
-                                            'Purpose: Forecast revenue from sales data')
+    assert origin[0]['data']['content'] == 'Created from your Home conversation. Purpose: Forecast revenue from sales data'
     final = h.messages(conversation)[-1]
     assert final['data']['author_role'] == 'coordinator' and final['data']['notebook_id'] == nid
     assert done['result']['links'] == {'notebook_id': nid}
@@ -563,8 +562,6 @@ async def test_home_http_disabled_returns_503_except_status(tmp_path):
         h.close()
 
 
-# ------------------------------------------------------------------ Assistant: open existing work, stop a runtime
-
 class FakeKernels:
     def __init__(self, kernels):
         self._owned, self.terminated = set(kernels), []
@@ -575,7 +572,6 @@ class FakeKernels:
 
 
 def runtime_service(running):
-    """A notebook service whose supervisor holds one live runtime per entry of `running`."""
     from types import SimpleNamespace
     clients = {f'rt-{nid}': FakeKernels(kernels) for nid, kernels in running.items()}
     return SimpleNamespace(supervisor=SimpleNamespace(notebooks={nid: f'rt-{nid}' for nid in running}, _clients=clients))

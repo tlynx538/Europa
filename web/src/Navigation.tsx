@@ -3,6 +3,8 @@ import { ActivityPage, NotebookLibrary, ProjectDetail, ProjectsPage } from './Pa
 import { ApiError, request } from './api'
 import { recentVisitRecorded } from './Home'
 import { PhysicalWorkspace, workspaceUrl } from './PhysicalWorkspace'
+import { UserHome } from './UserHome'
+import { HomeCoordinator } from './HomeCoordinator'
 import { TextFileEditor } from './TextFileEditor'
 import { pendingWorkspaceSave } from './TextFileEditor'
 import './navigation.css'
@@ -132,16 +134,21 @@ export function Navigation({ openNotebook, renderNotebook, currentNotebookId, on
     e.preventDefault(); void navigate(target)
   }}>{label}</a>
   const selected = route(path)
-  return <div className="navigation">{selected.kind !== 'home' && selected.kind !== 'browse' && <nav className="navigation-bar" aria-label="Main navigation">{link('/', 'Europa')}</nav>}
+  const query = new URLSearchParams(path.split('?')[1] ?? '')
+  const workspacePage = selected.kind === 'home' || selected.kind === 'browse'
+  return <div className="navigation">{!workspacePage && <nav className="navigation-bar" aria-label="Main navigation">{link('/', 'Europa')}</nav>}
     {error && <p role="alert" className="alert">{error}</p>}
     {recentWarning && <p role="alert" className="alert">{recentWarning}</p>}
-    {(selected.kind === 'home' || selected.kind === 'browse') && <PhysicalWorkspace key={new URLSearchParams(path.split('?')[1] ?? '').get('path') ?? ''} path={new URLSearchParams(path.split('?')[1] ?? '').get('path') ?? ''} tab={new URLSearchParams(path.split('?')[1] ?? '').get('view') === 'running' ? 'running' : 'files'} navigate={navigate} />}
-    {selected.kind === 'text' && <TextFileEditor path={new URLSearchParams(path.split('?')[1] ?? '').get('path') ?? ''} navigate={navigate} />}
+    {selected.kind === 'home' && <UserHome navigate={navigate} />}
+    {selected.kind === 'browse' && <PhysicalWorkspace key={query.get('path') ?? ''} path={query.get('path') ?? ''} tab={query.get('view') === 'running' ? 'running' : 'files'} navigate={navigate} />}
+    {selected.kind === 'text' && <TextFileEditor path={query.get('path') ?? ''} navigate={navigate} />}
     {selected.kind === 'projects' && <ProjectsPage navigate={navigate} />}
     {selected.kind === 'project' && <ProjectDetail id={selected.id!} navigate={navigate} />}
     {selected.kind === 'notebooks' && <NotebookLibrary navigate={navigate} currentNotebookId={currentNotebookId} onNotebookDeleted={onNotebookDeleted} />}
      {selected.kind === 'notebook' && (notebookState === 'missing' || notebookState === 'unavailable' ? <main className="browser-page"><h1>{notebookState === 'missing' ? 'Notebook not found' : 'Unable to open notebook'}</h1>{link('/notebooks', 'Back to notebooks')}</main> : notebookState === 'loading' ? <main className="browser-page"><p>Opening notebook…</p></main> : renderNotebook(selected.id!, navigate, notebookOrigin))}
     {selected.kind === 'activity' && <ActivityPage navigate={navigate} />}
     {selected.kind === 'missing' && <main className="browser-page"><h1>Page not found</h1>{link('/notebooks', 'Back to notebooks')}</main>}
+    {/* One launcher for Home and Files: it stays mounted (and open) while moving between them. */}
+    {workspacePage && <HomeCoordinator navigate={navigate} />}
   </div>
 }

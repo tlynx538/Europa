@@ -19,7 +19,7 @@ export function roadmapPreview(preview: ApprovalPreview): RoadmapPreview | null 
     return title ? [{ title, depends_on: texts(item.depends_on), acceptance_criteria: texts(item.acceptance_criteria), status: text(item.status) }] : []
   })
   const revision = typeof preview.roadmap_revision === 'number' && Number.isInteger(preview.roadmap_revision) ? preview.roadmap_revision : null
-  return { objective: text(preview.objective), rationale: text(preview.rationale), tasks, removed: texts(preview.removed_task_ids), revision, packages: texts(preview.packages) }
+  return { objective: text(preview.objective), rationale: text(preview.rationale), tasks, removed: texts(preview.removed_tasks), revision, packages: texts(preview.packages) }
 }
 export interface ApprovalView { id: string; tool: string; state: 'pending' | 'approved' | 'denied' | 'expired' | 'invalidated'; digest: string; preview: ApprovalPreview; expires_at: number; created_at?: number; decided_at?: number | null; reason?: string | null }
 export interface ToolCallView { id: string; name: string; state: string; summary: string | null; status: string | null; links: Record<string, string | number | null> | null; data: { notebook_id?: string; notebook_path?: string; project_id?: string; message_id?: string; request_upload?: boolean; [key: string]: unknown } | null }

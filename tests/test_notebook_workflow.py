@@ -505,7 +505,7 @@ async def test_a_probe_cell_that_runs_does_not_complete_the_task(tmp_path, monke
 
 
 @pytest.mark.asyncio
-async def test_execute_and_read_execution_show_the_full_id(tmp_path):
+async def test_execute_and_read_execution_keep_the_full_id_in_data_not_the_summary(tmp_path):
     h = Harness(tmp_path, Roles(coder=[
         call('insert_code_cell', source='print(1)\n', explanation='print one'),
         execute_inserted,
@@ -522,8 +522,8 @@ async def test_execute_and_read_execution_show_the_full_id(tmp_path):
         calls = h.runtime.store.tool_calls(run['id'])
         executed, read = calls[1], calls[2]
         full = executed['result']['data']['execution_id']
-        assert len(full) == 32 and full in executed['result']['summary']
-        assert read['result']['status'] == 'ok' and full in read['result']['summary']
+        assert len(full) == 32 and read['result']['data']['execution_id'] == full
+        assert executed['result']['summary'] == 'Ran the cell: ok' and read['result']['summary'] == 'Checked a run of a cell: applied'
         current = task(h, roadmap, 't1')
         assert current['status'] == 'completed'
     finally:
@@ -548,7 +548,7 @@ async def test_read_notebook_can_return_one_cell(tmp_path):
         assert (await h.settle(run['id']))['state'] == 'completed'
         found, missing = h.runtime.store.tool_calls(run['id'])
         assert found['state'] == 'succeeded' and found['result']['data']['cells'][0]['cell_id'] == cell_id
-        assert found['result']['data']['cell_count'] == 1 and cell_id in found['result']['summary']
+        assert found['result']['data']['cell_count'] == 1 and found['result']['summary'] == 'Read cell 2'
         assert missing['result']['status'] == 'conflict' and 'Cell does not exist' in missing['result']['summary']
     finally:
         await h.stop()

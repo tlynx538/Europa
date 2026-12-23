@@ -169,7 +169,6 @@ async def test_full_flow_owner_assign_insert_execute_report_and_evidence(make):
     evidence = task(h, roadmap, 't1')['evidence']
     assert len(evidence) == 1 and evidence[0]['execution_receipt_id'] == receipt['execution_id']
     assert evidence[0]['message_id'] == h.messages(conversation)[-1]['id']
-    # Phase 4D Stage 3: a verified receipt auto-completes the task, attributed to the Assistant.
     done = task(h, roadmap, 't1')
     assert (done['status'], done['accepted'], done['accepted_by'], done['links']['cell_id']) == ('completed', True, 'coding_agent', inserted['id'])
     listed = (await h.http('get', f'agent/runs?conversation_id={conversation}')).json()['items']
@@ -184,7 +183,7 @@ async def test_dependency_and_single_active_run_are_enforced_for_assign_and_dele
     h = await make(roles)
     nid, project, conversation, roadmap = setup(h)
     blocked = await assign(h, roadmap, 't2')
-    assert blocked.status_code == 409 and 'depends on unfinished tasks: t1' in blocked.json()['detail']
+    assert blocked.status_code == 409 and '"Simulate transitions" depends on unfinished tasks: "Define a transition matrix"' in blocked.json()['detail']
     first = await assign(h, roadmap, 't1')
     assert first.status_code == 201
     second = await assign(h, roadmap, 't3')

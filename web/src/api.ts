@@ -3,7 +3,6 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = RequestInit & { timeout?: number }
-/** Window event: a request found no valid session. The app returns to the sign-in view. */
 export const SIGN_IN_REQUIRED = 'europa:sign-in-required'
 
 export async function request<T>(path: string, init?: RequestOptions): Promise<T> {
@@ -38,7 +37,7 @@ export function json(method: string, body: unknown): RequestInit {
   return { method, body: JSON.stringify(body) }
 }
 
-export interface Receipt { notebook_id?: string; execution_id: string; cell_id: string; state: string; source_hash?: string; result?: { status: string; outputs?: import('./Output').Output[]; execution_count?: number } }
+export interface Receipt { notebook_id?: string; execution_id: string; cell_id: string; state: string; created_at?: number; source_hash?: string; result?: { status: string; outputs?: import('./Output').Output[]; execution_count?: number } }
 export const terminalReceipt = (state: string) => ['applied', 'conflict', 'uncertain'].includes(state)
 
 // A transport failure is not a terminal result and must never imply cancellation.

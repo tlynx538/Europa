@@ -199,7 +199,6 @@ class NotebookStore:
             raise NotebookError('Title must be nonblank and at most 256 characters')
 
     def contains(self, notebook):
-        """Whether this store holds the notebook id (no document read)."""
         if not isinstance(notebook, str) or not ID.fullmatch(notebook):
             return False
         with self.locked():

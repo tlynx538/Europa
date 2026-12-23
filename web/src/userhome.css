@@ -1,0 +1,59 @@
+/* Also named `dashboard`, so the shared top bar keeps its narrow-width rules. */
+.user-home { container: dashboard userhome / inline-size; }
+.user-home-files { color: var(--muted); font-size: 13px; text-decoration: none; }
+.user-home-files:hover { color: var(--ink); }
+.dashboard .user-home-theme { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.dashboard .user-home-theme:hover { color: var(--ink); background: var(--hover); }
+.user-home-theme svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* The bottom padding keeps the last items clear of the floating Assistant launcher. */
+.user-home-main { width: min(1040px, calc(100% - 48px)); margin: 0 auto; padding: 64px 0 112px; }
+.user-home-main h1 { margin: 0; font-size: 32px; line-height: 1.15; font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
+.user-home-lede { margin: 10px 0 0; color: var(--muted); font-size: 16px; line-height: 1.5; }
+.user-home-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 64px; margin-top: 48px; align-items: start; }
+
+.user-home-section + .user-home-section { margin-top: 40px; }
+.user-home-section h2 { margin: 0 0 12px; font-size: 13px; font-weight: 600; letter-spacing: .01em; color: var(--muted); }
+.user-home-subhead { margin: 18px 0 6px; font-size: 12px; font-weight: 550; color: var(--faint); }
+.user-home-subhead:first-of-type { margin-top: 0; }
+.user-home-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.user-home-muted { margin: 0; color: var(--muted); font-size: 13px; }
+
+.user-home svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.user-home .user-home-action, .user-home .user-home-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin: 0 0 0 -10px; padding: 7px 10px;
+  border: 0; border-radius: var(--radius-control); background: transparent; text-align: left; font-size: 14px;
+}
+.user-home .user-home-action { width: fit-content; color: var(--accent); font-weight: 500; }
+.user-home .user-home-action svg { color: var(--accent); }
+.user-home .user-home-item svg { color: var(--muted); }
+.user-home .user-home-item > span { display: grid; min-width: 0; }
+.user-home-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink); }
+.user-home-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+.user-home .user-home-item:disabled { opacity: .55; }
+.user-home-status:empty { display: none; }
+.user-home-status { margin-top: 8px; font-size: 13px; }
+.user-home-status p { margin: 6px 0; }
+.user-home-status [role=alert] { color: var(--error); }
+
+.user-home-empty { display: grid; justify-items: start; gap: 12px; padding: 20px; border: 1px dashed var(--line-strong); border-radius: var(--radius-card); }
+.user-home-empty p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.user-home .user-home-empty button { padding: 7px 16px; font-weight: 550; }
+.user-home .user-home-link { padding: 0 2px; border: 0; background: none; color: var(--accent); font-size: 13px; }
+.user-home .user-home-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+
+.user-home-news ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.user-home-news li {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+}
+.user-home-news svg { grid-row: span 2; width: 30px; height: 30px; padding: 6px; border-radius: var(--radius-control); background: var(--tint); color: var(--accent); }
+.user-home-news h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.user-home-news p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+
+@container userhome (max-width: 760px) {
+  .user-home-main { width: calc(100% - 32px); padding-top: 36px; }
+  .user-home-main h1 { font-size: 26px; }
+  .user-home-lede { font-size: 15px; }
+  .user-home-grid { grid-template-columns: minmax(0, 1fr); gap: 40px; margin-top: 32px; }
+}

@@ -22,7 +22,6 @@ class SaveBody(CreateBody):
 
 
 def bind_notebook(notebooks, workspace, application, path, operation_id, create=False):
-    """Associate a workspace .ipynb with its notebook id and record it in the application catalog."""
     notebook = notebooks.associate(path, operation_id, create=create)
     location = notebooks.location(notebook)
     if location.get('project_id'):

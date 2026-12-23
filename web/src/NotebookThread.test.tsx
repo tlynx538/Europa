@@ -86,3 +86,17 @@ it('renders nothing for a run without tool calls and no working line when idle',
   expect(view.container.querySelector('.agent-worked')).toBeNull()
   expect(screen.queryByRole('status')).toBeNull()
 })
+
+it('drops ids from legacy stored text: the Home origin note and bare ids in tool details, but not from Assistant Markdown', () => {
+  const hex = '0123456789abcdef0123456789abcdef'
+  const legacy = [{ id: 'o', author: 'coordinator', content: `Notebook created from a Home conversation (origin ${hex}). Purpose: Markov chain`, createdAt: 1 },
+    { id: 'a', author: 'coordinator', content: `The checksum is \`${hex}\`.`, createdAt: 2 }]
+  const ran = run('completed', [{ id: 't1', name: 'execute_cell', summary: `Execution ${hex} finished: ok` },
+    { id: 't2', name: 'read_execution', summary: 'Receipt 01234567-89ab-cdef-0123-456789abcdef: applied' }])
+  const view = render(<NotebookThread items={legacy} runs={[ran]} activity={null} onCancel={() => {}}>
+    <div id="origin"><ThreadMessageBody id="o" author="coordinator" /></div><div id="answer"><ThreadMessageBody id="a" author="coordinator" /></div><RunWorkLog runId="r1" label={label} />
+  </NotebookThread>)
+  expect(view.container.querySelector('#origin')?.textContent).toBe('Notebook created from a Home conversation. Purpose: Markov chain')
+  expect(view.container.querySelector('#answer')?.textContent).toContain(hex)
+  expect(Array.from(view.container.querySelectorAll('.tool-detail')).map(detail => detail.textContent)).toEqual(['Execution finished: ok', 'Receipt: applied'])
+})

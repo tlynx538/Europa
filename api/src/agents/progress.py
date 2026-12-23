@@ -231,6 +231,12 @@ class TaskProgress:
         notebooks = self.runtime.services.notebooks
         document = notebooks.open(run['notebook_id'])
         cells = {c['id']: c for c in document['cells']}
+        positions = {cell_id: index + 1 for index, cell_id in enumerate(cells)}
+
+        def label(cell):
+            """The owner reads cells by position; ids stay in the structured fields."""
+            return f'cell {positions[cell]}' if cell in positions else 'a deleted cell'
+
         edits = [c for c in calls if c['name'] in EDIT_TOOLS]
         applied = [c for c in edits if c['state'] == 'succeeded']
         if not applied:
@@ -263,24 +269,24 @@ class TaskProgress:
                 if owned is None or not runs:
                     if import_only(edited_source(cell)):
                         continue
-                    return False, {'applied': True, 'reason': f'cell {cell} was written but never ran successfully'}
+                    return False, {'applied': True, 'reason': f'{label(cell)} was written but never ran successfully'}
                 try:
                     found = notebooks.execution(run['notebook_id'], runs[-1]['id'])
                 except Exception:
-                    return False, {'applied': True, 'reason': f'the receipt for cell {cell} cannot be read'}
+                    return False, {'applied': True, 'reason': f'the run of {label(cell)} cannot be read'}
                 if found['state'] != 'applied' or (found.get('result') or {}).get('status') != 'ok':
-                    return False, {'applied': True, 'reason': f'the latest run of cell {cell} did not succeed'}
+                    return False, {'applied': True, 'reason': f'the latest run of {label(cell)} did not succeed'}
                 if found['cell_id'] != cell or found['source_hash'] != owned[1]:
-                    return False, {'applied': True, 'reason': f'cell {cell} was edited after its last run'}
+                    return False, {'applied': True, 'reason': f'{label(cell)} was edited after its last run'}
                 current = cells.get(cell)
                 if current is None or source_hash(current) != owned[1]:
-                    return False, {'applied': True, 'reason': f'cell {cell} changed after the Assistant ran it'}
+                    return False, {'applied': True, 'reason': f'{label(cell)} changed after the Assistant ran it'}
                 if receipt is None or runs[-1]['created_at'] >= receipt[1]:
                     receipt, primary = (found['execution_id'], runs[-1]['created_at']), cell
             if receipt is None:
                 return False, {'applied': True, 'reason': 'only import cells were written and none ran'}
             return True, {'applied': True, 'receipt': receipt[0], 'cell': primary,
-                          'summary': f'verified by receipt {receipt[0][:8]} (applied, status ok)'}
+                          'summary': f'verified by a run of {label(primary)} (status ok)'}
         proposed = [c for c in edits if c['state'] in PROPOSED and (c['result'] or {}).get('reason') != 'stale_revision']
         if any(c['state'] != 'succeeded' for c in proposed):
             return False, {'applied': True, 'reason': 'not every proposed note was applied'}
@@ -288,4 +294,4 @@ class TaskProgress:
         if any(n not in cells for n in notes):
             return False, {'applied': True, 'reason': 'a note cell no longer exists'}
         return True, {'applied': True, 'notes': notes, 'cell': notes[-1],
-                      'summary': 'verified by notes ' + ', '.join(n[:8] for n in notes)}
+                      'summary': 'verified by notes in ' + ', '.join(label(n) for n in notes)}

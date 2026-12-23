@@ -76,8 +76,8 @@ it('marks agent completions with the verifying receipt or notes, and Reopen pref
   await waitFor(() => expect(taskItem('Define a transition matrix')).toBeTruthy())
   const title = (name: string) => taskItem(name).querySelector(':scope > button')!
   expect(title('Define a transition matrix').textContent).toBe('✓ Define a transition matrix')
-  expect(title('Define a transition matrix').getAttribute('title')).toBe('Completed by the Assistant — verified by receipt abcdef12')
-  expect(title('Write notes').getAttribute('title')).toBe('Completed by the Assistant — verified by notes note-cel, note-cel')
+  expect(title('Define a transition matrix').getAttribute('title')).toBe('Completed by the Assistant — verified by a run of its cell')
+  expect(title('Write notes').getAttribute('title')).toBe('Completed by the Assistant — verified by its notes')
   expect(title('Owner task').getAttribute('title')).toBeNull()
   fireEvent.click(within(taskItem('Define a transition matrix')).getByRole('button', { name: 'Reopen' }))
   const editor = await screen.findByRole('dialog')

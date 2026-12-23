@@ -133,7 +133,7 @@ Execution uses only existing journaled APIs, with deterministic operation IDs de
 from the tool call: `WorkspaceMutation.create_project` (`<op>-p`),
 `WorkspaceNotebookStore.associate(path, <op>-n, create=True)`, `location()`, project
 identity check, `ApplicationStore.bind_physical_notebook`, then the origin message
-(`<op>-origin`): "Notebook created from a Home conversation (origin <id>). Purpose: …".
+(`<op>-origin`): "Created from your Home conversation. Purpose: …" (the origin conversation id stays in the result data).
 Result data `{notebook_id, notebook_path, project_id, project_path, conversation_id,
 origin_conversation_id}` and `links.notebook_id`; the final Home reply carries
 `notebook_id`. A 409 from the workspace is a `conflict`; nothing is overwritten.

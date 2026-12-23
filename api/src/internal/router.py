@@ -8,15 +8,14 @@ from kernel.gateway_client import GatewayClient
 router = APIRouter()
 
 
-def owned(request: Request, notebook_id: str):
-    """A signed-in profile controls only its own notebooks' runtimes (and the shared default)."""
+def require_own_notebook(request: Request, notebook_id: str):
     own = getattr(request.state, 'bundle', None)
     if own is not None and notebook_id != 'default' and not own.notebooks.contains(notebook_id):
         raise HTTPException(404, 'Notebook not found')
 
 
 async def get_gateway(request: Request, notebook_id: Annotated[str, Query(min_length=1, max_length=128, pattern=r".*\S.*")] = "default") -> GatewayClient:
-    owned(request, notebook_id)
+    require_own_notebook(request, notebook_id)
     return await request.app.state.supervisor.client_for(notebook_id)
 
 
@@ -71,14 +70,14 @@ async def health(gateway: Gateway):
 
 @router.get("/runtime")
 async def runtime_status(request: Request, notebook_id: str = "default"):
-    owned(request, notebook_id)
+    require_own_notebook(request, notebook_id)
     return await request.app.state.supervisor.status_for(notebook_id)
 
 
 @router.post("/runtime/provision", status_code=201)
 async def provision_runtime(request: Request, notebook_id: Annotated[str, Query(min_length=1, max_length=128, pattern=r".*\S.*")],
                             resource_profile: Annotated[str | None, Query(min_length=1, max_length=64, pattern=r".*\S.*")] = None):
-    owned(request, notebook_id)
+    require_own_notebook(request, notebook_id)
     await request.app.state.supervisor.client_for(notebook_id, resource_profile=resource_profile)
     return await request.app.state.supervisor.status_for(notebook_id)
 
@@ -104,7 +103,7 @@ async def warm_pool_status(request: Request):
 
 @router.delete("/runtime", status_code=204)
 async def destroy_runtime(request: Request, notebook_id: str = "default"):
-    owned(request, notebook_id)
+    require_own_notebook(request, notebook_id)
     await request.app.state.supervisor.destroy_notebook(notebook_id)
     return Response(status_code=204)
 
@@ -119,7 +118,7 @@ async def activity_status(request: Request):
 async def acquire_runtime_lease(request: Request, notebook_id: str = 'default',
                               kind: Annotated[str, Query(pattern='^(interactive|agent)$')] = 'interactive',
                               ttl: Annotated[float, Query(gt=0, le=300)] = 300):
-    owned(request, notebook_id)
+    require_own_notebook(request, notebook_id)
     lifecycle = getattr(request.app.state.supervisor, 'lifecycle', None)
     if lifecycle is None:
         raise HTTPException(501, 'Durable session leases require containerd ownership')
@@ -128,7 +127,7 @@ async def acquire_runtime_lease(request: Request, notebook_id: str = 'default',
 
 @router.delete('/runtime/lease', status_code=204)
 async def release_runtime_lease(request: Request, notebook_id: str = 'default'):
-    owned(request, notebook_id)
+    require_own_notebook(request, notebook_id)
     lifecycle = getattr(request.app.state.supervisor, 'lifecycle', None)
     if lifecycle is None:
         raise HTTPException(501, 'Durable session leases require containerd ownership')
