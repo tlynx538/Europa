@@ -1,4 +1,3 @@
-"""Local profile sign-in. Cookies are HttpOnly, SameSite=Strict and loopback-only (no Secure)."""
 import asyncio
 import os
 from typing import Annotated
@@ -69,8 +68,6 @@ async def status(request: Request):
 
 @router.post('/signup', status_code=201)
 async def signup(request: Request, body: Credentials):
-    """Anyone on this machine can make an account. The first one keeps the configured
-    roots; later ones get `{application_root}/people/{id}`. Signs the caller in."""
     bundles = profiles(request)
     identity = bundles.identity
     state = request.app.state
@@ -111,7 +108,6 @@ async def login(request: Request, body: Credentials):
 
 @router.post('/logout', status_code=204)
 async def logout(request: Request, body: Operation):
-    # Deletes the presented session even when this is a replay.
     await asyncio.to_thread(profiles(request).identity.delete_session, request.cookies.get(COOKIE))
     response = Response(status_code=204)
     clear_cookie(response)
@@ -126,7 +122,6 @@ async def me(request: Request):
 
 @router.post('/switch', status_code=204)
 async def switch(request: Request, body: OperationCredentials):
-    """Replace this session with one for another profile. A replay re-checks the password."""
     identity = profiles(request).identity
     signed_in(request)
     current = request.cookies.get(COOKIE)

@@ -102,7 +102,7 @@ class Tool:
     args: type[Args]
     capability: str
     approval: bool
-    idempotency: str  # read | operation_id | marker | content_hash | receipt | none (safe to repeat)
+    idempotency: str
     timeout: float
     execute: Callable[[ToolContext, Any, dict | None], Awaitable[dict]]
     bind: Callable[[ToolContext, Any], Awaitable[dict]] | None = None
@@ -145,7 +145,6 @@ async def list_projects(ctx, _args, _binding):
 
 
 def _live_runtimes(ctx):
-    """Notebook ids with a live runtime in this process (the supervisor is shared by every profile)."""
     service = ctx.services.notebook_service()
     return set(service.supervisor.notebooks) if service is not None else set()
 
@@ -157,8 +156,6 @@ async def list_notebooks(ctx, _args, _binding):
                   'running': n['notebook_id'] in live} for n in items[:100]]
     return {'summary': f'Listed {len(notebooks)} notebooks', 'data': {'notebooks': notebooks}}
 
-
-# --------------------------------------------------------------------------- Home navigation and runtime control
 
 class OpenNotebookArgs(Args):
     notebook_id: str | None = Field(default=None, pattern=r'^[a-f0-9]{32}$', description='A notebook_id from list_notebooks')
@@ -199,7 +196,6 @@ STOP_FAILED = 'Could not stop it. Use the notebook Kernel menu.'
 
 
 async def stop_runtime(ctx, args, _binding):
-    """Shut down the notebook's kernels through its own Gateway client (POST /api/kernel/shutdown's path)."""
     notebooks = ctx.services.notebooks
     if not await run_sync(notebooks.contains, args.notebook_id):
         raise ToolError('No notebook with that id in this workspace. Use a notebook_id from list_notebooks.', 'conflict')

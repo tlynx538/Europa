@@ -40,7 +40,6 @@ from identity.access import ProfileBundles
 from identity.router import COOKIE, router as identity_router
 from identity.store import IdentityStore
 
-# Reachable without a session cookie. Every other /api/ path needs one when profiles are on.
 PUBLIC_API = {'/api/auth/status', '/api/auth/signup', '/api/auth/login', '/api/auth/logout'}
 
 
@@ -96,7 +95,6 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
             default_directory = notebook_directory_resolver(notebook_store, app.state.workspace)
 
             async def directory_resolver(notebook_id):
-                # Later profiles own their notebooks' folders; ids are unique across profiles.
                 owner = await asyncio.to_thread(app.state.profiles.for_notebook, notebook_id) if app.state.profiles else None
                 if owner is None:
                     return await default_directory(notebook_id)
@@ -205,7 +203,6 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
         app.state.agent_runtime = runtime
 
     async def agent_for(bundle):
-        """One AgentRuntime per later profile, sharing the process's model provider."""
         from agents.runtime import AgentRuntime, Services
         provider = getattr(app.state, 'agent_provider', None)
         if provider is None:

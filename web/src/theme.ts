@@ -16,7 +16,6 @@ export function setTheme(theme: Theme) {
   for (const listener of listeners) listener()
 }
 
-/** Whether the page is drawn dark right now, resolving `system` against the OS. */
 export const isDark = (theme: Theme) => theme === 'dark' || (theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
 
 export function useTheme() {

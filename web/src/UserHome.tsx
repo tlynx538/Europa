@@ -6,11 +6,9 @@ import { useWorkspaceOperations } from './workspaceCreate'
 import type { Navigate } from './Navigation'
 import './userhome.css'
 
-/** A project the owner worked in lately, derived from the recent notebooks inside it. */
 export type RecentProject = { path: string; title: string; openedAt: number }
 const LIMIT = 6
 
-/** Projects of the recent notebooks, newest first: each project once, at its latest opened notebook. */
 export function recentProjects(recent: RecentNotebook[]): RecentProject[] {
   const projects = new Map<string, RecentProject>()
   for (const item of recent) {
@@ -42,7 +40,6 @@ const NEWS: { icon: keyof typeof ICONS; title: string; text: string }[] = [
 
 const greeting = (hour: number) => hour < 5 ? 'Good evening' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
 
-/** The signed-in landing page, modeled on an editor's welcome page: start actions, recent work and what is new. */
 export function UserHome({ navigate }: { navigate: Navigate }) {
   const profile = useProfile()?.profile
   const data = useDashboardData(false)

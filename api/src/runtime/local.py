@@ -61,7 +61,6 @@ class LocalRuntimeProvider:
         self.measurements: list[dict] = []
         # `<APPLICATION_ROOT>/kernel-envs`; unset rejects every JUPYTER_PATH override.
         self.kernel_environments: Path | None = None
-        # Later local profiles keep their own `<profile application root>/kernel-envs`.
         self.profile_kernel_environments: set[Path] = set()
 
     async def provision(self, spec: RuntimeSpec):

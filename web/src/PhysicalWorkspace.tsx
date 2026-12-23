@@ -7,7 +7,6 @@ import type { Navigate } from './Navigation'
 
 type Entry = { name: string; type: 'directory' | 'file'; modified: number; size: number | null; project_id?: string }
 type Listing = { path: string; items: Entry[]; next_cursor: string | null }
-/** The Files page for a workspace directory ('' is the root), optionally on its Running tab. */
 export const workspaceUrl = (path: string, tab: 'files' | 'running' = 'files') => `/browse${path ? `?path=${encodeURIComponent(path)}` : ''}${tab === 'running' ? `${path ? '&' : '?'}view=running` : ''}`
 const typeFor = (entry: Entry): DashboardEntry['kind'] => entry.type === 'directory' ? entry.project_id ? 'project' : 'folder' : entry.name.toLowerCase().endsWith('.ipynb') ? 'notebook' : entry.name.toLowerCase().endsWith('.py') ? 'python' : /\.(md|markdown)$/i.test(entry.name) ? 'markdown' : /\.(txt|csv|json|ya?ml|toml|ini|cfg|log|rst|sql|sh|js|ts|css|html|xml)$/i.test(entry.name) ? 'text' : 'file'
 
@@ -25,7 +24,6 @@ export function PhysicalWorkspace({ path, tab, navigate }: { path: string; tab: 
     }).catch(e => { if (alive) setError(String(e)) }).finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [path, refresh])
-  // The Assistant created a project or stopped a runtime: list it again (useDashboardData refreshes the rest).
   useEffect(() => {
     const changed = () => setRefresh(value => value + 1)
     addEventListener(workspaceChanged, changed)

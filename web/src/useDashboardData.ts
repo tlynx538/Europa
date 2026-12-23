@@ -4,7 +4,6 @@ import { recentVisitRecorded } from './Home'
 import type { SessionState } from './Dashboard'
 import { workspaceChanged } from './workspaceCreate'
 
-/** `project` is the verified workspace project holding the notebook, or null. */
 export type RecentNotebook = { id: string; title: string; location: string; available: boolean; opened_at: number; project: { id: string; path: string } | null }
 export type ObservedSession = { id: string; title: string; location: string; available: boolean; state: SessionState; reason: string; last_activity: number | null; observed_at: number | null; expires_at: number | null }
 type Page = { items: ObservedSession[]; next_cursor: string | null }

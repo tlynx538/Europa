@@ -30,7 +30,6 @@ export function clearSentDraft(notebook: string, conversation: string, content: 
 
 const icon = (path: string) => <svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={path} /></svg>
 
-/** `tools` renders in the footer next to Options (the notebook's Ask Assistant toggle); `notice` is a muted line above the text. */
 export function ConversationComposer({ notebookId, conversationId, cells, drafts, conflict, revision, selectedCell, reference, reply, onReplyConsumed, onReferenceRemoved, busy, pending, onSend, placeholder = 'Write a message...', stop = null, tools, notice }: {
   notebookId: string; conversationId: string; cells: { id: string; source: string }[]; drafts: string[]; conflict: boolean; revision?: number; selectedCell?: string
   reference: CellReference | null; reply: string | null; onReplyConsumed: () => void; onReferenceRemoved?: () => void; busy: boolean; pending: boolean

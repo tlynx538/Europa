@@ -1,5 +1,4 @@
-/* The User Home page: a calm welcome page with Start, Recent and What's new. Tokens from style.css only. */
-/* Also the dashboard container, so the shared top bar keeps its narrow-width rules. */
+/* Also named `dashboard`, so the shared top bar keeps its narrow-width rules. */
 .user-home { container: dashboard userhome / inline-size; }
 .user-home-files { color: var(--muted); font-size: 13px; text-decoration: none; }
 .user-home-files:hover { color: var(--ink); }

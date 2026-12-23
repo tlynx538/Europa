@@ -2,7 +2,6 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { activeRunStates, cancelRun, conversationRuns, decide, pendingAgent, roadmapPreview, scopes, terminalRunStates, unknownOutcome, type ApprovalView, type RunView } from './agentApi'
 import './agent.css'
 
-/** Tools that change or run a notebook cell. */
 export const CELL_TOOLS = ['insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell']
 
 export const pollDelay = (runs: RunView[]) =>
@@ -125,8 +124,7 @@ export function linkedCell(runs: RunView[]): string | null {
   return null
 }
 
-/** `awaited`: this card is where the owner's decision is needed now (the notebook's Awaiting value). */
-export function ApprovalCard({ approval, onDecided, guard, awaited = false }: { approval: ApprovalView; onDecided?: () => void; guard?: EditGuard; awaited?: boolean }) {
+export function ApprovalCard({ approval, onDecided, guard, awaitsOwner = false }: { approval: ApprovalView; onDecided?: () => void; guard?: EditGuard; awaitsOwner?: boolean }) {
   const title = approval.preview.title || 'Proposed action'
   const plan = roadmapPreview(approval.preview)
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [unknown, setUnknown] = useState(() => !!pendingAgent(scopes.decision(approval.id)))
@@ -149,9 +147,8 @@ export function ApprovalCard({ approval, onDecided, guard, awaited = false }: { 
   const scope = textOf(approval.preview.scope)
   const specs = Array.isArray(approval.preview.specs) ? approval.preview.specs.filter((item): item is string => typeof item === 'string' && item.length > 0) : []
   const criteria = !plan && Array.isArray(approval.preview.acceptance_criteria) ? approval.preview.acceptance_criteria.filter((c): c is string => typeof c === 'string') : []
-  // Plans and cell changes take a correction. Request changes sends it back; nothing is saved.
   const correctable = !!plan || CELL_TOOLS.includes(approval.tool)
-  return <section className="agent-approval" role="region" aria-label={`Approval: ${title}`} data-awaiting={awaited || undefined}>
+  return <section className="agent-approval" role="region" aria-label={`Approval: ${title}`} data-awaiting={awaitsOwner || undefined}>
     <h3>{title}</h3>
     {approval.preview.purpose && <p className="agent-purpose">{approval.preview.purpose}</p>}
     {!!approval.preview.actions?.length && <ul className="agent-actions">{approval.preview.actions.map(action => <li key={action}>{action}</li>)}</ul>}
@@ -177,7 +174,6 @@ export function ApprovalCard({ approval, onDecided, guard, awaited = false }: { 
 }
 
 type PanelProps = { run: RunView; onChanged?: () => void; onRevealCell?: (cellId: string) => void; children?: RunView[]; guard?: EditGuard; quiet?: boolean
-  /** The pending approval the owner is expected to decide now; its card is highlighted. */
   awaiting?: string | null
   /** Quiet panels only: renders the run's work log in place of the built-in "Worked on" list (the notebook thread). */
   workLog?: (run: RunView) => ReactNode }
@@ -197,7 +193,7 @@ function RunDetails({ run, onChanged, onRevealCell, guard, quiet = false, workLo
   const [open, setOpen] = useState(active || deciding)
   const [stopping, setStopping] = useState(false), [error, setError] = useState('')
   useEffect(() => { setOpen(active || deciding) }, [active, deciding])
-  const cards = pending.map(approval => <ApprovalCard key={approval.id} approval={approval} onDecided={onChanged} guard={guard} awaited={approval.id === awaiting} />)
+  const cards = pending.map(approval => <ApprovalCard key={approval.id} approval={approval} onDecided={onChanged} guard={guard} awaitsOwner={approval.id === awaiting} />)
   if (quiet) {
     return <div data-run={run.id}>
       {cards}

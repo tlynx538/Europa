@@ -246,7 +246,6 @@ class AgentRuntime:
             await asyncio.sleep(self.poll_interval)
 
     async def _interrupt_cells(self, run):
-        """Stop Python for a cell this run is executing. The receipt settles on its own."""
         service = self.services.notebook_service()
         if service is None or not run.get('notebook_id'):
             return
@@ -803,7 +802,6 @@ class AgentRuntime:
         return text
 
     def _owner_correction(self, run):
-        """The owner message behind a delegated fix, with the current source of the cell they attached."""
         if not run.get('trigger_message_id'):
             return ''
         message = self.services.app.get(run['trigger_message_id'], 'message')['data']

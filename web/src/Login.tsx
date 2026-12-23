@@ -6,7 +6,6 @@ import { currentTheme } from './theme'
 
 export type Profile = { id: string; username: string }
 type AuthStatus = { needs_setup: boolean; authenticated: boolean; username: string | null; required?: boolean }
-/** Signed-out views remember whether Europa has no account yet (Sign up leads the landing page then). */
 type AuthView =
   | { kind: 'loading' }
   | { kind: 'landing' | 'signin' | 'signup'; needsSetup: boolean }
@@ -70,7 +69,6 @@ function CredentialsForm({ heading, submit, confirm, onSubmit, onBack, children 
   </form>
 }
 
-/** Boots on GET /api/auth/status: the landing page, Sign in, Sign up, or the app for the signed-in profile. */
 export function AuthGate({ children }: { children: ReactNode }) {
   const [view, setView] = useState<AuthView>({ kind: 'loading' })
   const load = useCallback(async () => {
@@ -83,7 +81,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
     } catch (e) { setView({ kind: 'error', message: message(e) }) }
   }, [])
   useEffect(() => {
-    // Every page, signed in or out, draws in the saved theme.
     document.documentElement.dataset.theme = currentTheme()
     void load()
   }, [load])
@@ -118,7 +115,6 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 }
 
-/** Current username with Switch account… and Sign out. Renders nothing without profiles. */
 export function ProfileMenu() {
   const controls = useProfile()
   const [switching, setSwitching] = useState(false), [notice, setNotice] = useState('')

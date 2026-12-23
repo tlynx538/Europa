@@ -1,9 +1,3 @@
-"""Local profiles and browser sessions in `{EUROPA_APPLICATION_ROOT}/identity.sqlite3`.
-
-The file sits beside application.sqlite3 and uses that store's private, owner-locked
-directory descriptor. Passwords are argon2 hashes; session cookies are stored only as
-SHA-256 digests. Neither a hash nor a password is ever returned or logged.
-"""
 import hashlib
 import os
 from pathlib import Path
@@ -65,7 +59,6 @@ def check_password(value):
 
 class IdentityStore:
     def __init__(self, boundary, root):
-        """`boundary` is the ApplicationStore's owner-locked NotebookStore for `root`."""
         self.root = Path(root).expanduser().absolute()
         self.mutex = threading.RLock()
         self.hasher = PasswordHasher()
@@ -113,7 +106,6 @@ class IdentityStore:
             raise
 
     def _migrate_v1(self):
-        # Display names go away; the v1 slug (unique, lowercase [a-z0-9-]) becomes the username.
         self.db.execute(PROFILES.replace('CREATE TABLE profiles', 'CREATE TABLE profiles_v2'))
         self.db.execute('INSERT INTO profiles_v2 SELECT id,slug,password_hash,created_at,'
                         'notebook_root,application_root,workspace_root FROM profiles')
@@ -126,7 +118,6 @@ class IdentityStore:
                 self.db.close()
                 self.db = None
 
-    # ------------------------------------------------------------------ profiles
     def needs_setup(self):
         with self.mutex:
             return self.db.execute('SELECT 1 FROM profiles LIMIT 1').fetchone() is None
@@ -135,9 +126,7 @@ class IdentityStore:
         return self.hasher.hash(check_password(password))
 
     def create_profile(self, username, password_hash, roots, *, profile_id=None):
-        """Insert a profile for a `clean_username` result.
-
-        `roots(profile_id, first)` returns its three absolute paths; `first` is decided in
+        """`roots(profile_id, first)` returns its three absolute paths; `first` is decided in
         the inserting transaction, so concurrent signups never both get the first roots."""
         profile_id = profile_id or uuid.uuid4().hex
         with self.mutex, self.db:
@@ -167,7 +156,6 @@ class IdentityStore:
             return None
         return self.profile(row['id']) if row else None
 
-    # ------------------------------------------------------------------ sessions
     def create_session(self, profile_id):
         token = secrets.token_urlsafe(32)
         now = time.time()
@@ -178,7 +166,6 @@ class IdentityStore:
         return token
 
     def session(self, token):
-        """Profile for a live session token; slides expiry at most once an hour."""
         if not token or len(token) > 256:
             return None
         digest = token_hash(token)

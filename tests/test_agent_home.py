@@ -562,8 +562,6 @@ async def test_home_http_disabled_returns_503_except_status(tmp_path):
         h.close()
 
 
-# ------------------------------------------------------------------ Assistant: open existing work, stop a runtime
-
 class FakeKernels:
     def __init__(self, kernels):
         self._owned, self.terminated = set(kernels), []
@@ -574,7 +572,6 @@ class FakeKernels:
 
 
 def runtime_service(running):
-    """A notebook service whose supervisor holds one live runtime per entry of `running`."""
     from types import SimpleNamespace
     clients = {f'rt-{nid}': FakeKernels(kernels) for nid, kernels in running.items()}
     return SimpleNamespace(supervisor=SimpleNamespace(notebooks={nid: f'rt-{nid}' for nid in running}, _clients=clients))

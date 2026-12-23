@@ -1,7 +1,4 @@
-"""Per-profile stores. The first profile uses the process-global stores; later profiles
-get their own notebook root, application database, workspace and agent runtime.
-
-The supervisor, Gateway and LocalRuntimeProvider stay process-global; notebook ids are
+"""The supervisor, Gateway and LocalRuntimeProvider stay process-global; notebook ids are
 unique, so a runtime resolves its owner with `ProfileBundles.for_notebook`.
 """
 import asyncio
@@ -32,7 +29,6 @@ class ProfileBundle:
     agent: Any = None
     service: NotebookService | None = None
     installer: PackageInstaller | None = None
-    owned: bool = False  # Built for a later profile; closed by ProfileBundles.
 
 
 def default_bundle(app, profile_id=''):
@@ -52,7 +48,6 @@ def bundle(request: Request) -> ProfileBundle:
 
 
 def people_roots(application_root):
-    """Later-profile paths: `{application_root}/people/{id}/{notebooks,workspace}`."""
     def roots(profile_id):
         root = Path(application_root) / 'people' / profile_id
         return root / 'notebooks', root, root / 'workspace'
@@ -62,7 +57,7 @@ def people_roots(application_root):
 class ProfileBundles:
     def __init__(self, app, identity, start_agent):
         self.app, self.identity = app, identity
-        self.start_agent = start_agent  # async (bundle) -> AgentRuntime | None
+        self.start_agent = start_agent
         self.bundles: dict[str, ProfileBundle] = {}
         self.lock = asyncio.Lock()
 
@@ -122,7 +117,7 @@ class ProfileBundles:
             workspace.close()
             raise
         return ProfileBundle(profile['id'], workspace, notebooks, application, mutation, environments,
-                             service=service, installer=installer, owned=True)
+                             service=service, installer=installer)
 
     def for_notebook(self, notebook_id):
         """Later-profile bundle that holds this notebook; None means the default stores."""

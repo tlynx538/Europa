@@ -3,7 +3,6 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = RequestInit & { timeout?: number }
-/** Window event: a request found no valid session. The app returns to the sign-in view. */
 export const SIGN_IN_REQUIRED = 'europa:sign-in-required'
 
 export async function request<T>(path: string, init?: RequestOptions): Promise<T> {

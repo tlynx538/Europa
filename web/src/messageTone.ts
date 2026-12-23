@@ -2,7 +2,6 @@ import type { Message, RecordData } from './applicationApi'
 import type { RunView } from './agentApi'
 import { CELL_TOOLS } from './AgentRun'
 
-/** How a notebook conversation message reads. Narration and system notes are quiet; the rest keep full prominence. */
 export type MessageTone = 'owner' | 'question' | 'report' | 'answer' | 'narration' | 'system'
 
 /** Tools that act on the notebook or the plan, or ask the owner. A reply from a run that used one narrates that

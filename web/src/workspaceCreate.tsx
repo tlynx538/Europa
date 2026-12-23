@@ -7,7 +7,6 @@ export type CreateKind = 'notebook' | 'project' | 'folder' | 'text'
 /** One journaled workspace mutation. It is stored before it is sent, so a retry replays the exact operation_id. */
 export type Operation = { kind: CreateKind | 'open'; path: string; operation_id: string }
 
-/** Window event: something outside the Files page (the Assistant) changed files or runtimes. */
 export const workspaceChanged = 'europa:workspace-changed'
 const pendingKey = 'europa.dashboard.operation'
 const endpoints: Record<Operation['kind'], string> = { notebook: 'notebooks', open: 'notebooks/open', project: 'projects', folder: 'folders', text: 'files' }
@@ -16,8 +15,6 @@ function pendingOperation(): Operation | null {
   try { return JSON.parse(localStorage.getItem(pendingKey) ?? 'null') } catch { return null }
 }
 
-/** Create or open workspace items through the journaled endpoints, with the shared name dialog.
- * A result with a notebook opens it; any other success calls `onApplied`. */
 export function useWorkspaceOperations(navigate: Navigate, onApplied: (operation: Operation) => void) {
   const [busy, setBusy] = useState(false), [pending, setPending] = useState(pendingOperation), [notice, setNotice] = useState('')
   const [kind, setKind] = useState<CreateKind>('notebook'), [folder, setFolder] = useState(''), [name, setName] = useState('')
@@ -42,7 +39,6 @@ export function useWorkspaceOperations(navigate: Navigate, onApplied: (operation
     try { localStorage.setItem(pendingKey, JSON.stringify(operation)); setPending(operation); void perform(operation) }
     catch { setNotice('Browser operation storage unavailable. No request was sent.') }
   }
-  /** Ask for a name, then create `kind` inside `folder` ('' is the workspace root). */
   const create = (value: CreateKind, inFolder: string) => { setKind(value); setFolder(inFolder); setName(''); setNotice(''); dialog.current?.showModal() }
 
   const status = <>

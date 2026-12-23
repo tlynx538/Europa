@@ -345,7 +345,6 @@ main { grid-column: 3; min-width: 0; padding: 18px clamp(12px, 2.5vw, 32px) 70px
 :is(.message-markdown, .markdown-preview) :is(th, td) { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 :is(.message-markdown, .markdown-preview) th { font-weight: 600; border-bottom-color: var(--line-strong); }
 
-/* Narration and system notes (messageTone) read quietly: muted, smaller, two lines until "Show more". */
 .message:is([data-tone="narration"], [data-tone="system"]) { margin: 8px 0; color: var(--muted); }
 .quiet-text { max-height: 2lh; overflow: hidden; font-size: 13px; line-height: 1.5; }
 .quiet-text[data-open] { max-height: none; }
@@ -354,7 +353,6 @@ main { grid-column: 3; min-width: 0; padding: 18px clamp(12px, 2.5vw, 32px) 70px
 .quiet-text :is(h1, h2, h3, h4) { font-size: inherit; }
 .quiet-toggle { margin: 0; padding: 0; border: 0; background: none; color: var(--faint); font-size: 12px; }
 .quiet-toggle:hover:not(:disabled) { background: none; color: var(--ink); }
-/* The unanswered question the composer waits on (Workspace `awaiting`). */
 .message[data-awaiting="true"] { margin-left: -14px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); }
 .message-visuals { margin-top: 8px; }
 .message-visuals .output-prompt { display: none; }
@@ -401,7 +399,6 @@ main { grid-column: 3; min-width: 0; padding: 18px clamp(12px, 2.5vw, 32px) 70px
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
 }
 .notebook-column .message-composer:focus-within { border-color: var(--line-strong); }
-/* A reply or decision is awaited: a soft accent edge and tint that fade in once, and a muted line above the text. */
 .notebook-column .composer-shell[data-awaiting] .message-composer {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); background: color-mix(in srgb, var(--accent) 3%, var(--surface));
   animation: europa-awaiting var(--dur-enter) var(--ease-out);
@@ -591,7 +588,6 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 
-/* Landing page, Sign in and Sign up (Login.tsx) */
 .login-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 56px 24px; background: var(--canvas); }
 .login-status { display: grid; justify-items: center; gap: 12px; color: var(--muted); }
 .login-status p { margin: 0; }

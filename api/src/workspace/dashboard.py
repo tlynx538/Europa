@@ -84,7 +84,6 @@ class DashboardObservation:
         self.slots = asyncio.Semaphore(4)
 
     async def sessions(self, cursor=None, limit=PAGE, owner=None):
-        """`owner` is the signed-in profile's bundle; its catalog bounds the page."""
         owner = owner or default_bundle(self.app)
         key = owner.profile_id, cursor, limit
         if key not in self.flights:

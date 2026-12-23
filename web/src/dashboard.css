@@ -1,5 +1,4 @@
 .dashboard { container: dashboard / inline-size; min-height: 100dvh; background: var(--canvas); color: var(--ink); font-size: 14px; }
-/* One top bar, same tokens as the notebook app bar: wordmark, breadcrumb, menubar, actions. */
 .dashboard-header { position: sticky; top: 0; z-index: 6; background: var(--canvas); border-bottom: 1px solid var(--line); }
 .dashboard-header > div { width: min(1170px, calc(100% - 40px)); margin: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 44px; }
 .dashboard-wordmark { text-decoration: none; }

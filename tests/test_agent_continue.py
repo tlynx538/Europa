@@ -86,8 +86,6 @@ async def test_live_model_may_ask_once_about_an_ambiguous_message_after_the_plan
 
 
 class Interrupting(FakeService):
-    """Leaves the first execution running until it is interrupted, like a long cell."""
-
     def __init__(self, store):
         super().__init__(store, ['running'])
         self.interrupted = []
@@ -103,8 +101,6 @@ def coding_runs(h, conversation):
 
 
 async def interrupted(make, coordinator_after):
-    """Approve a one-task plan and wait until its coding run is executing a cell.
-    Returns (harness, conversation, service, execution id)."""
     script = Roles(coordinator=[plan(), reply('Saved the plan.'), *coordinator_after],
                    coder=[insert('x = 1'), execute_inserted, reply('Ran it.')] * 2)
     h = await make(script, runtime_options={'auto_continue': True})

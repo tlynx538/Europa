@@ -77,7 +77,6 @@ async def test_recent_order_identity_locations_restart_and_missing_are_read_only
     assert [item['id'] for item in items] == [private, physical]
     assert items[0]['location'] == 'Private catalog'
     assert items[1]['location'] == 'Files / Work'
-    # A physical notebook inside a verified project names that project; catalog notebooks have none.
     assert items[0]['project'] is None
     assert items[1]['project'] == {'id': project.json()['id'], 'path': 'Work'}
     assert all(item['available'] for item in items)

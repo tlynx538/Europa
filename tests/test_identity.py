@@ -1,4 +1,3 @@
-"""Local profiles: username sign-up, sign-in, sessions and per-profile stores through the real app lifespan."""
 import asyncio
 from contextlib import asynccontextmanager
 import hashlib
@@ -96,7 +95,7 @@ async def test_usernames_are_validated_and_unique_in_any_case(server):
     async with client(server) as http:
         taken = await http.post('/api/auth/signup', json={'username': 'ADA', 'password': OTHER_PASSWORD})
         assert (taken.status_code, taken.json()) == (409, {'detail': 'That username is taken'})
-        assert (await http.get('/api/auth/me')).status_code == 401  # A failed signup does not sign in.
+        assert (await http.get('/api/auth/me')).status_code == 401
 
 
 async def test_wrong_password_and_unknown_user_give_the_same_answer(server):
@@ -115,7 +114,7 @@ async def test_later_signups_get_their_own_roots_and_do_not_see_each_other(serve
         await signup(http, 'ada')
         await folder(http, 'Ada Work')
         notebook = (await http.post('/api/workspace/notebooks', json={'operation_id': 'ada-nb', 'path': 'Ada Work/a.ipynb'})).json()['notebook_id']
-        bea = (await signup(http, 'bea')).json()  # Signing up signs this browser in as the new account.
+        bea = (await signup(http, 'bea')).json()
         assert (await http.get('/api/auth/me')).json() == bea
         assert 'Ada Work' not in await names(http)
         assert notebook not in {item['notebook_id'] for item in (await http.get('/api/notebooks')).json()}

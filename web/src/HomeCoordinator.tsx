@@ -11,11 +11,9 @@ import './agent.css'
 
 export const homeDraftKey = (conversation: string) => `europa.agent.draft.${conversation}`
 const UNKNOWN = 'Starting the Assistant has an unknown outcome.'
-// A succeeded call of these tools changed what Home and Files show (files or runtimes).
-const WORKSPACE_TOOLS = ['create_project_notebook', 'stop_runtime']
+const FILES_CHANGING_TOOLS = ['create_project_notebook', 'stop_runtime']
 const SUGGESTIONS = ['What notebooks do I have?', 'What is running right now?', 'Start a new project']
 
-/** The Assistant launcher for Home and Files: a round button that opens the chat panel. Renders nothing unless agents are enabled. */
 export function HomeCoordinator({ navigate }: { navigate: Navigate }) {
   const [status, setStatus] = useState<AgentStatus | null>(null)
   useEffect(() => {
@@ -47,7 +45,6 @@ function AssistantLauncher({ status, navigate }: { status: AgentStatus; navigate
   </>
 }
 
-/** One quiet line per run: what it is doing or how many tools it used, expandable to the calls. */
 function RunActivity({ run, onChanged }: { run: RunView; onChanged: () => void }) {
   const [stopping, setStopping] = useState(false), [error, setError] = useState('')
   const calls = run.tool_calls
@@ -87,7 +84,6 @@ function AssistantPanel({ status, navigate, focusComposer, onClose }: { status: 
     homeConversation().then(record => { if (alive) setConversation(record.id) }).catch(e => { if (alive) setError(`Assistant unavailable: ${String(e)}`) })
     return () => { alive = false }
   }, [])
-  // Focus enters the panel at once and reaches the composer when it is ready.
   useEffect(() => { if (focusComposer) panel.current?.focus() }, [focusComposer])
   useEffect(() => { if (focusComposer && conversation) input.current?.focus() }, [focusComposer, conversation])
   const loadMessages = useCallback(async (id = conversation) => {
@@ -104,7 +100,7 @@ function AssistantPanel({ status, navigate, focusComposer, onClose }: { status: 
   }, [conversation, loadMessages])
 
   const onRunsChanged = useCallback((runs: RunView[]) => {
-    const succeeded = runs.flatMap(run => run.tool_calls).filter(call => WORKSPACE_TOOLS.includes(call.name) && call.state === 'succeeded').map(call => call.id)
+    const succeeded = runs.flatMap(run => run.tool_calls).filter(call => FILES_CHANGING_TOOLS.includes(call.name) && call.state === 'succeeded').map(call => call.id)
     const known = created.current
     created.current = new Set(succeeded)
     if (known && succeeded.some(id => !known.has(id))) dispatchEvent(new Event(workspaceChanged))
@@ -113,7 +109,6 @@ function AssistantPanel({ status, navigate, focusComposer, onClose }: { status: 
   const { runs, error: runError, refresh } = useAgentRuns(conversation, true, onRunsChanged)
 
   useLayoutEffect(() => { if (thread.current) thread.current.scrollTop = thread.current.scrollHeight }, [messages.length, runs.length])
-  // The composer grows with its text up to its CSS max-height.
   useLayoutEffect(() => {
     const box = input.current
     if (!box) return
@@ -165,7 +160,6 @@ function AssistantPanel({ status, navigate, focusComposer, onClose }: { status: 
     setMessages([]); setConversation(record.id)
   })
 
-  // A notebook the Assistant just created opens on its kickoff questions.
   const openCreated = (id: string) => { requestKickoffFocus(id); void navigate(`/notebooks/${id}`).then(moved => { if (!moved) consumeKickoffFocus() }) }
 
   return <section ref={panel} id="assistant-panel" className="assistant-panel home-coordinator" role="dialog" aria-label="Assistant" tabIndex={-1}

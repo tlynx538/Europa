@@ -35,7 +35,6 @@ function DatasetUpload({ notebookId }: { notebookId: string }) {
     onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = '' }} /></label>
     {status && <p role="status">{status}</p>}</div>
 }
-/** Quiet text (narration, system notes): two lines, with Show more when it runs longer. */
 function QuietText({ children }: { children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null), content = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false), [long, setLong] = useState(false)
@@ -53,7 +52,6 @@ function QuietText({ children }: { children: ReactNode }) {
     {(long || open) && <button type="button" className="quiet-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
   </>
 }
-/** Where the owner's reply or decision is needed now. Derived once in Workspace; the composer, the question and the approval card read it. */
 type Awaiting = { kind: 'question'; messageId: string } | { kind: 'approval'; approvalId: string } | null
 
 const UNKNOWN_START = 'Starting the Assistant has an unknown outcome.'
@@ -368,7 +366,6 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   const messageView = (m: RecordData<Message>, scope?: string) => <Fragment key={m.id}>{messageArticle(m, scope)}{runPanels(m)}</Fragment>
   const stream = (list: RecordData<Message>[], scope?: string) => list.map(m => messageView(m, scope))
   const timeOf = (createdAt: number) => <time dateTime={new Date(createdAt * 1000).toISOString()} title={new Date(createdAt * 1000).toLocaleString()}>{new Date(createdAt * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
-  // Narration and system notes read quietly (muted, two lines, no author heading); answers, reports and questions keep full prominence.
   const messageArticle = (m: RecordData<Message>, scope?: string) => {
     const author = m.data.author_role, needsInput = m.data.state === 'needs_input', tone = messageTone(m, runs)
     const quiet = tone === 'narration' || tone === 'system'
