@@ -1,130 +1,80 @@
-# Europa Release Notes
+# Europa release notes
 
-This file records user-visible changes and milestone history. The
-[README](README.md) is intentionally kept as an evergreen project and setup guide.
-Detailed implementation contracts and validation evidence remain in `docs/`.
+What changed for people using Europa. Setup lives in the [README](README.md);
+engineering details and test reports are in [docs/engineering](docs/engineering/).
 
-## Unreleased
+## 0.9 beta
 
-- Jupyter-style notebook spacing, input/result gutters, compact icon toolbar, and
-  distinct command/edit selection.
-- Fixed full-width notebook header and status footer, with project/notebook
-  navigation and guarded Open/Close commands in File.
-- Keyboard-accessible compact menus, theme submenu and shortcut dialog.
-- Left roadmap outline with ordered task progress, and separated notebook/project
-  row actions.
-- One persisted conversation per notebook, automatically initialized and restored,
-  with inline messages, explicit cell references and a floating composer. Historical
-  conversations remain accessible without merging them into the active thread.
-- Recover a saved notebook after conversation initialization fails without creating
-  another notebook. Agent orchestration remains a later milestone.
-- Project settings in File, presented in a modal over a dark blurred backdrop.
-- Compact cell action menus with outside-click dismissal, visible move arrows,
-  and inline comment/reply editors with readable thread spacing.
-- Persisted project Activity timeline with timestamps and useful empty navigation.
+The first beta. Europa now feels like one finished workspace instead of a set of
+experiments.
 
-See [Phase 3G validation](docs/phase3g-validation.md) for candidate status,
-reference comparisons, checks and limitations.
+### Accounts and Home
 
-## Phase 3E — Owner-facing notebook UI
+- Sign up with a username and a password. Everyone on the computer can have an
+  account, and each later account gets its own files, notebooks and projects.
+- Switch account and sign out from the account menu.
+- A short first-run setup after you sign up: a welcome, the Assistant, and a finish
+  step that takes you Home. It is shown once per account, and you can skip it.
+- A new Home page greets you by name, offers quick ways to start (new project, new
+  notebook, open files, browse notebooks), lists your recent work and shows what's new.
+- Light and dark themes, with a toggle on Home.
+- Files shows your folders and notebooks, with a Running tab for notebooks whose
+  Python is still running.
 
-**Commit:** `cb33325`
+### Assistant
 
-**Merged to main:** `71b2596`
+- A round Assistant button on Home and Files opens a small chat. Ask what you have,
+  what is running, open a notebook, or stop a running notebook.
+- It can create a project and a notebook for you, only after you approve.
+- A new notebook starts with a few questions and a proposed plan. Choose **Approve**,
+  **Request changes** or **Don't do this**.
+- After you approve the plan, the Assistant writes and runs the cells and reports
+  what actually happened. Installing a package still asks first.
+- Send a message while it works to correct it. That stops what it is doing and pauses
+  the plan. Attach a cell to have that cell fixed instead of a new one added.
+- Its notes stay quiet and the results stand out. A hint shows when it is waiting
+  for you.
+- Works with OpenRouter, OpenAI or any OpenAI-compatible server, including a model on
+  your own computer. A practice mode lets you try the flow without a model.
+- Set up the Assistant from the app: account menu → **Assistant settings…** Each
+  account has its own settings, and keys stay on this computer in a private file.
+  Saving restarts the Assistant; no server restart needed.
 
-Phase 3E completed the initial owner-facing browser workspace.
+### Notebooks
 
-### Added
+- A Jupyter-compatible editor for ordinary `.ipynb` files in your own folders.
+- Shift+Enter runs a cell. Changes save on their own, and edits made elsewhere are
+  never silently overwritten.
+- Tables and charts are saved with the notebook. Restarting Python clears your
+  variables, never your notebook.
+- One conversation per notebook, with comments on individual cells.
 
-- Responsive notebook workspace with resizable desktop sidebars and modal mobile
-  drawers
-- CodeMirror Python editor with Shift+Enter execution and Cmd/Ctrl+S saving
-- Revision-serialized autosave, durable browser drafts, and explicit conflict review
-- Automatic saved-output refresh and durable receipt reconnection
-- Verified receipt-based interrupts that remain server-owned after disconnection
-- Conflict-output inspection and explicit unchanged-source recovery with provenance
-- Full roadmap task editing, owner acceptance evidence, threaded conversations,
-  cell comments, anchor navigation, and contextual activity
-- Safe Markdown and rich-output rendering with sanitization, sandboxed iframes,
-  raster validation, and a nonexecuting static Plotly subset
-- Production Vite build served by FastAPI with CSP, loopback Host validation,
-  same-origin mutation checks, no-referrer, nosniff, and no-store API responses
-- Browser, restart, reconnect, conflict, interrupt, output-safety, operation-retry,
-  anchor, and ARM64 runc tests
+### Packages
 
-### Validation
+- Each project has its own Python environment. **Kernel → Packages…** installs
+  packages there without touching Europa itself.
+- Notebooks outside a project share one default environment.
 
-- Frontend build passed
-- 11 frontend unit/component tests passed
-- 240 Python tests passed; 103 infrastructure-gated tests skipped
-- 24 focused real-local Gateway tests passed
-- 11 production Chrome tests passed; the separate VM test was explicitly skipped
-- Separate ARM64 browser/runc test passed
-- Separate ARM64 receipt/session/interrupt probe passed
-- Final VM audit found no surviving Europa tasks, containers, managed snapshots,
-  state directories, IPAM allocations, or probe processes
+### Runtimes
 
-See [Phase 3E UI](docs/phase3e-ui.md) for behavior, limitations, screenshots, test
-commands, and integration observations.
+- Python starts when you need it. A running cell keeps going if you reload the page,
+  and you can still interrupt it afterwards.
+- On approved Linux machines, notebooks can run in containers with resource limits,
+  recovery after a restart and automatic cleanup when idle.
 
-## Phase 3D — Persistent workspace UI
+## Earlier milestones
 
-**Commit:** `1ac18a6`
-
-- Connected the browser preview to persistent projects, roadmaps, conversations,
-  comments, and notebook membership
-- Added the initial owner workspace layout and application API integration
-
-## Phase 3C — Initial notebook UI
-
-**Commit:** `4868302`
-
-- Added the first React/Vite notebook editor preview
-- Connected basic notebook creation, editing, execution, and output display
-
-## Phase 3B — Conversational notebook foundation
-
-**Commit:** `2009a9e`
-
-- Added private SQLite persistence for projects, conversations, messages, versioned
-  roadmaps, cell comments, and activity history
-- Added idempotent application operations and revision-checked mutable records
-
-See [conversational notebooks](docs/conversational-notebooks.md) and the
-[Phase 3B validation report](docs/phase3b-validation.md).
-
-## Phase 3A — Notebook persistence
-
-**Commit:** `a5f715d`
-
-- Added standard `.ipynb` persistence, revision-checked cell APIs, durable execution
-  receipts, and saved Jupyter outputs
-- Kept notebook storage independent from runtime filesystems
-
-See [notebook persistence](docs/notebook-persistence.md).
-
-## Phase 2 — Managed runtimes
-
-Phase 2 introduced and incrementally hardened runtime management:
-
-- **2A:** asynchronous local runtime provider and notebook supervisor
-- **2B:** optional containerd provider and ARM64 runc validation
-- **2C:** resource profiles and single-node admission control
-- **2D:** durable ownership registry and conservative recovery
-- **2E:** clean, capacity-aware runtime prewarming
-- **2F:** durable activity tracking, leases, and idle cleanup
-
-Detailed reports:
-
-- [Runtime provider](docs/runtime-provider.md)
-- [Containerd provider](docs/containerd-provider.md)
-- [Resource admission](docs/resource-admission.md)
-- [Runtime recovery](docs/runtime-recovery.md)
-- [Runtime prewarming](docs/runtime-prewarming.md)
-- [Runtime lifecycle](docs/runtime-lifecycle.md)
-
-## Earlier migration
-
-Europa migrated kernel execution to Jupyter Kernel Gateway while preserving the
-standard Jupyter HTTP/WebSocket protocol. See [Phase 2 review](docs/phase2-review.md)
-for historical migration context and limitations.
+- **December 2026:** per-project Python environments and the Packages dialog.
+- **November 2026:** the Assistant learned to carry out an approved plan, write and
+  run cells, and report results.
+- **November 2026:** the Assistant could discuss a notebook and propose its plan.
+- **November 2026:** the first Assistant on Home, able to set up a project and notebook.
+- **November 2026:** the Files page, Running tab and workspace navigation.
+- **October 2026:** one conversation per notebook, a calmer editor and keyboard-friendly menus.
+- **October 2026:** the first complete notebook workspace in the browser, with
+  autosave, conflict review, safe rich output and reliable interrupts.
+- **October 2026:** projects, plans, conversations and cell comments saved on disk.
+- **October 2026:** standard `.ipynb` notebooks that keep their outputs.
+- **October 2026:** managed Python runtimes, with optional containers, resource
+  limits, recovery, prewarming and idle cleanup.
+- **October 2026:** kernels moved to Jupyter Kernel Gateway, the standard Jupyter server.
