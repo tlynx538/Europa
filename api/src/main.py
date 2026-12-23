@@ -41,7 +41,7 @@ from identity.router import COOKIE, router as identity_router
 from identity.store import IdentityStore
 
 # Reachable without a session cookie. Every other /api/ path needs one when profiles are on.
-PUBLIC_API = {'/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/logout'}
+PUBLIC_API = {'/api/auth/status', '/api/auth/signup', '/api/auth/login', '/api/auth/logout'}
 
 
 def create_app(*, gateway_url: str | None = None, gateway_token: str | None = None,

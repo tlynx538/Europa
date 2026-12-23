@@ -118,11 +118,16 @@ runtimes can be cleaned up normally.
 Do not bind Europa to a public or LAN address. It uses local profile passwords and
 must remain bound to loopback.
 
-The first visit shows **Create your Europa account**. That first profile keeps
-the configured notebook, application and workspace roots. A signed-in person can
-add another profile (**New account…** in the Home header); each later profile
-gets its own files, notebooks, projects and conversations under
-`EUROPA_APPLICATION_ROOT/people/<id>/`.
+Signed-out visitors see a landing page with **Sign in** and **Sign up**. Sign up
+asks for a username (3 to 32 characters: letters, digits, dot, dash or
+underscore; case does not matter) and a password of at least 8 characters, then
+signs you in. The first account keeps the configured notebook, application and
+workspace roots. Each later account gets its own files, notebooks, projects and
+conversations under `EUROPA_APPLICATION_ROOT/people/<id>/`. The account menu in
+the Home header shows your username, **Switch account…** and **Sign out**.
+Accounts made before usernames existed sign in with their old name lowercased,
+with spaces and punctuation turned into dashes (`Ada Lovelace` becomes
+`ada-lovelace`).
 
 ## Try a notebook
 

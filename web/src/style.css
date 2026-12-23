@@ -569,12 +569,62 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
 
-/* Sign-in and Create account (Login.tsx) */
-.login-page { min-height: 100vh; display: grid; place-content: center; gap: 12px; padding: 24px; }
-.login-form { width: min(360px, calc(100vw - 48px)); display: grid; gap: 14px; }
-.login-form h1 { margin: 0 0 6px; font-size: 22px; font-weight: 600; }
+/* Landing page, Sign in and Sign up (Login.tsx) */
+.login-page { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 56px 24px; background: var(--canvas); }
+.login-status { display: grid; justify-items: center; gap: 12px; color: var(--muted); }
+.login-status p { margin: 0; }
+.login-primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.login-primary:hover:not(:disabled), .login-primary:active:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--ink)); }
+
+.welcome { width: min(760px, 100%); display: grid; justify-items: center; text-align: center; }
+.welcome-mark {
+  width: 52px; height: 52px; margin-bottom: 28px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, var(--surface), var(--tint) 42%, color-mix(in srgb, var(--accent) 45%, var(--tint)));
+  box-shadow: 0 0 0 1px var(--line), 0 0 0 10px var(--canvas), 0 0 0 11px var(--line);
+}
+.welcome h1 { margin: 0; font-size: 40px; line-height: 1.1; font-weight: 650; letter-spacing: -.025em; }
+.welcome-promise { margin: 14px 0 0; max-width: 31em; color: var(--muted); font-size: 17px; line-height: 1.55; text-wrap: balance; }
+.welcome-features {
+  width: 100%; margin: 44px 0 0; padding: 0; list-style: none; text-align: left;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+}
+.welcome-features li {
+  display: grid; align-content: start; gap: 6px; padding: 18px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+}
+.welcome-features svg {
+  width: 30px; height: 30px; padding: 6px; margin-bottom: 6px; border-radius: var(--radius-control);
+  background: var(--tint); color: var(--accent);
+  fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
+.welcome-features h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.welcome-features p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.welcome-actions { margin-top: 40px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.welcome-actions button { min-width: 128px; padding: 9px 20px; font-weight: 550; }
+.welcome-note { margin: 16px 0 0; max-width: 30em; color: var(--faint); font-size: 13px; }
+
+.login-form {
+  width: min(380px, 100%); display: grid; gap: 14px; padding: 28px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card);
+}
+.login-form h1 { margin: 0 0 4px; font-size: 22px; font-weight: 600; letter-spacing: -.01em; }
 .login-form label { display: grid; gap: 6px; color: var(--muted); font-size: 13px; }
 .login-form input { color: var(--ink); }
-.login-form [role=alert] { margin: 0; color: var(--accent); }
-.login-form button[type=submit] { justify-self: start; background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.login-dialog .login-form { width: 100%; }
+.login-hint { margin-top: -8px; color: var(--faint); font-size: 12px; }
+.login-form [role=alert] { margin: 0; padding: 8px 10px; border-radius: var(--radius-control); background: var(--tint); color: var(--ink); font-size: 13px; }
+.login-form button[type=submit] { margin-top: 4px; padding: 9px 18px; font-weight: 550; }
+.login-back { justify-self: start; margin: -8px 0 0 -10px; border-color: transparent; background: transparent; color: var(--muted); font-size: 13px; }
+.login-back:hover:not(:disabled) { color: var(--ink); }
+.login-switch { margin: 2px 0 0; color: var(--muted); font-size: 13px; text-align: center; }
+.login-link { padding: 0 2px; border: 0; background: none; color: var(--accent); font-weight: 550; }
+.login-link:hover:not(:disabled) { background: none; text-decoration: underline; }
+.login-dialog .login-form { width: 100%; padding: 0; border: 0; background: none; }
+@media (max-width: 640px) {
+  .login-page { padding: 40px 16px; }
+  .welcome h1 { font-size: 32px; }
+  .welcome-promise { font-size: 16px; }
+  .welcome-features { margin-top: 32px; grid-template-columns: 1fr; }
+  .welcome-actions { width: 100%; margin-top: 32px; }
+  .welcome-actions button { flex: 1 1 0; }
+  .login-form { padding: 22px 18px; }
+}
