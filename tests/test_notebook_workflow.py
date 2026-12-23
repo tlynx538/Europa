@@ -742,3 +742,49 @@ async def test_agent_cells_always_append_at_the_end(tmp_path):
     finally:
         await h.stop()
         h.close()
+
+
+async def test_change_note_does_not_save_the_plan_and_an_empty_approve_does(tmp_path):
+    proposal = call('propose_roadmap', objective='Summarize', rationale='owner asked', packages=[],
+                    tasks=[{'key': 'sum', 'title': 'Summarize', 'acceptance_criteria': ['A summary prints'], 'depends_on': []}])
+    revised = call('propose_roadmap', objective='Summarize', rationale='owner asked for a table', packages=[],
+                   tasks=[{'key': 'sum', 'title': 'Summarize as a table', 'acceptance_criteria': ['A table prints'], 'depends_on': []}])
+    h = Harness(tmp_path, Roles(coordinator=[proposal, revised, reply('Saved the plan.')]))
+    await h.start()
+    try:
+        _nid, project, conversation = h.project_notebook()
+        run = await h.ask(conversation, 'Plan now. No dataset.')
+        assert (await h.settle(run['id']))['state'] == 'waiting_for_approval'
+        await h.approve(run['id'], changes='Print it as a table')
+        assert (await h.settle(run['id']))['state'] == 'waiting_for_approval'
+        assert not [r for r in h.application.listing('roadmap', project=project)['items'] if r['data']['objective'] == 'Summarize']
+        await h.approve(run['id'])
+        assert (await h.settle(run['id']))['state'] == 'completed'
+        assert [r for r in h.application.listing('roadmap', project=project)['items'] if r['data']['objective'] == 'Summarize']
+    finally:
+        await h.stop()
+        h.close()
+
+
+async def test_a_delegated_fix_shows_the_coding_agent_the_attached_cell(tmp_path):
+    h = Harness(tmp_path, Roles(coordinator=[call('delegate_task', task_id='t1', instructions='Use a median in cell 1.'), reply('Delegated.')],
+                                coder=[reply('Looked at it.')]))
+    await h.start()
+    try:
+        nid, project, conversation = h.project_notebook(cells=['df.mean()'])
+        h.application.roadmap_create(m.RoadmapCreate(operation_id=op(), project_id=project, notebook_id=nid, objective='Stats',
+                                                     tasks=[m.Task(id='t1', title='Average', acceptance_criteria=['It prints'])]))
+        document = h.notebooks.open(nid)
+        cell = document['cells'][-1]['id']
+        run = await h.ask(conversation, 'Use a median instead of a mean.', cell_id=cell,
+                          document_revision=document['metadata']['europa']['revision'])
+        await approve_all(h, run['id'])
+        (coding,) = coding_runs(h)
+        await h.settle(coding['id'])
+        (first,) = [step for step in h.runtime.store.steps(coding['id']) if step['kind'] == 'user'][:1]
+        assert "The owner's message: Use a median instead of a mean." in first['content']
+        assert f'The owner attached cell {cell}. Fix that cell with replace_cell_source' in first['content']
+        assert 'df.mean()' in first['content']
+    finally:
+        await h.stop()
+        h.close()

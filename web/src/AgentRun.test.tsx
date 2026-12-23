@@ -67,7 +67,7 @@ it('keeps the pending decision after a 503 and retries with the same operation_i
 it('clears a pending decision on a definitive 4xx', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ detail: 'Approval is already approved' }), { status: 409 })))
   render(<ApprovalCard approval={approval} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
+  fireEvent.click(screen.getByRole('button', { name: "Don't do this" }))
   expect((await screen.findByRole('alert')).textContent).toMatch(/already approved/)
   expect(localStorage.getItem(pendingKey('approval.a1'))).toBeNull()
   expect(screen.getByRole('button', { name: 'Approve' })).toBeTruthy()
@@ -101,7 +101,7 @@ it('keeps a quiet notebook run to a status line and a closed work log', () => {
   expect(activityLine([run({ state: 'running', finished_at: null, tool_calls: [{ id: 't', name: 'execute_cell', state: 'executing', summary: null, status: null, links: null, data: null }] })])).toBe('Running a cell')
 })
 
-it('sends a change note with the decision and does not send one when the note is empty', async () => {
+it('sends a correction only with Request changes; Approve never sends one', async () => {
   const sent: Record<string, unknown>[] = []
   vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
     sent.push(JSON.parse(init!.body as string))
@@ -110,16 +110,33 @@ it('sends a change note with the decision and does not send one when the note is
   const plan = { ...approval, tool: 'propose_roadmap', preview: { title: 'Create roadmap', objective: 'Load the named file', tasks: [{ title: 'Load it', depends_on: [], acceptance_criteria: ['prints'], status: 'pending' }], packages: ['pandas'], rationale: 'owner named it' } }
   const view = render(<ApprovalCard approval={plan} />)
   expect(screen.getByText('Libraries: pandas')).toBeTruthy()
-  fireEvent.change(screen.getByPlaceholderText('Leave empty to approve this plan'), { target: { value: 'Add a plot' } })
-  fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+  const requestChanges = screen.getByRole('button', { name: 'Request changes' }) as HTMLButtonElement
+  expect(requestChanges.disabled).toBe(true)
+  fireEvent.change(screen.getByLabelText('What should change'), { target: { value: 'Add a plot' } })
+  expect(requestChanges.disabled).toBe(false)
+  fireEvent.click(requestChanges)
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]).toMatchObject({ decision: 'approve', changes: 'Add a plot', digest: approval.digest })
   view.unmount()
   sent.length = 0
   render(<ApprovalCard approval={plan} />)
+  fireEvent.change(screen.getByPlaceholderText('Describe the correction'), { target: { value: 'Typed but not meant' } })
   fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0].changes).toBeUndefined()
+})
+
+it('lets the owner correct a proposed cell change', async () => {
+  const sent: Record<string, unknown>[] = []
+  vi.stubGlobal('fetch', vi.fn(async (_url: string, init?: RequestInit) => {
+    sent.push(JSON.parse(init!.body as string))
+    return new Response(JSON.stringify({ id: 'a1', run_id: 'r1', state: 'denied', decided_at: 1 }))
+  }))
+  render(<ApprovalCard approval={{ ...approval, tool: 'replace_cell_source', preview: { title: 'Replace cell 3', source: 'df.mean()' } }} />)
+  fireEvent.change(screen.getByLabelText('What should change'), { target: { value: 'Use a median' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Request changes' }))
+  await waitFor(() => expect(sent).toHaveLength(1))
+  expect(sent[0]).toMatchObject({ decision: 'approve', changes: 'Use a median' })
 })
 
 it('scrolls a linked cell into view', () => {

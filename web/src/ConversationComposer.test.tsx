@@ -57,10 +57,17 @@ it('never adopts a draft from another notebook', () => {
   expect((screen.getByRole('textbox', { name: 'Message' }) as HTMLTextAreaElement).value).toBe('')
 })
 
-it('replaces Send with Stop while a run is active', () => {
-  const onStop = vi.fn()
-  render(<ConversationComposer {...props} stop={{ onStop }} />)
+it('shows Stop while a run is active and Send beside it once there is text', async () => {
+  const onStop = vi.fn(), onSend = vi.fn(async () => true)
+  render(<ConversationComposer {...props} onSend={onSend} stop={{ onStop }} />)
   expect(screen.queryByRole('button', { name: 'Send' })).toBeNull()
+  const box = screen.getByRole('textbox', { name: 'Message' })
+  fireEvent.change(box, { target: { value: 'use a median instead of a mean' } })
   fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+  expect(onStop).toHaveBeenCalledTimes(1)
+  expect((box as HTMLTextAreaElement).value).toBe('use a median instead of a mean')
+  expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
+  fireEvent.keyDown(box, { key: 'Enter' })
+  await waitFor(() => expect(onSend).toHaveBeenCalledTimes(1))
   expect(onStop).toHaveBeenCalledTimes(1)
 })

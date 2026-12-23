@@ -25,6 +25,8 @@ from agents.providers import ProviderError
 from agents.schema import TERMINAL_RUN_STATES
 from agents.store import AgentStore, LostOwnership
 from agents.tools import REGISTRY, ToolContext, ToolError, ToolUncertain, _notebook_roadmap, _project_for, clip, digest, is_probe, output_text, receipt_view
+from kernel.gateway_client import GatewayError
+from notebooks.store import NotebookError, source
 
 log = logging.getLogger(__name__)
 CELL_TOOLS = ('insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell')
@@ -70,6 +72,7 @@ def _forbidden_cell(tool_name, source):
         return 'Do not write a missing-file note. Ask which file in the notebook folder to use.'
     return None
 STOP_REQUEST = re.compile(r"^\s*(stop|cancel|halt|pause)\b|^\s*don'?t continue\b|^\s*do not continue\b", re.IGNORECASE)
+PREEMPT_SETTLE_SECONDS = 5.0
 STALE_REASON = 'stale_revision'
 STALE_SUMMARY = 'The notebook changed since this was proposed. Re-read it and propose again.'
 SIDE_EFFECT_FREE = {'read'}
@@ -229,9 +232,54 @@ class AgentRuntime:
     async def _preempt(self, conversation_id, message_id):
         self._resume_after[conversation_id] = message_id
         runs = await asyncio.to_thread(self.store.runs_for_conversation, conversation_id)
-        for run in runs:
-            if run['state'] not in TERMINAL_RUN_STATES:
-                await self.cancel(run['id'])
+        stopped = [run for run in runs if run['state'] not in TERMINAL_RUN_STATES]
+        for run in stopped:
+            await self.cancel(run['id'])
+            await self._interrupt_cells(run)
+        # A cancelled coding run resets its task when it settles. Let that land before the new
+        # run reads the plan, so a revised plan binds to the current roadmap revision.
+        deadline = asyncio.get_running_loop().time() + PREEMPT_SETTLE_SECONDS
+        while stopped and asyncio.get_running_loop().time() < deadline:
+            states = await asyncio.to_thread(lambda: [self.store.get_run(run['id'])['state'] for run in stopped])
+            if all(state in TERMINAL_RUN_STATES for state in states):
+                break
+            await asyncio.sleep(self.poll_interval)
+
+    async def _interrupt_cells(self, run):
+        """Stop Python for a cell this run is executing. The receipt settles on its own."""
+        service = self.services.notebook_service()
+        if service is None or not run.get('notebook_id'):
+            return
+        calls = await asyncio.to_thread(self.store.tool_calls, run['id'], 'executing')
+        for call in calls:
+            execution = (call['result'] or {}).get('execution_id')
+            if call['name'] != 'execute_cell' or not execution:
+                continue
+            try:
+                await service.interrupt(run['notebook_id'], execution)
+            except (NotebookError, GatewayError) as exc:
+                # Already finished or already interrupted: the run is cancelled either way.
+                log.info('Interrupt of execution %s was not sent (%s)', execution, exc)
+
+    def _plan_paused_by_owner(self, conversation_id):
+        """True when the owner's newest run-starting message came after the approved plan and did
+        not itself produce an approved plan. The old plan then waits for a new plan or a delegated fix."""
+        with self.services.app.bookkeeping() as db:
+            owner = db.execute(
+                """SELECT agent_runs.seq, agent_runs.trigger_message_id FROM agent_runs
+                   JOIN records ON records.id = agent_runs.trigger_message_id
+                   WHERE agent_runs.conversation_id=? AND agent_runs.role='notebook_coordinator'
+                     AND json_extract(records.data, '$.author_role')='user'
+                   ORDER BY agent_runs.seq DESC LIMIT 1""", (conversation_id,)).fetchone()
+            plan = db.execute(
+                """SELECT agent_runs.seq, agent_runs.trigger_message_id FROM agent_tool_calls
+                   JOIN agent_runs ON agent_runs.id = agent_tool_calls.run_id
+                   WHERE agent_runs.conversation_id=? AND agent_tool_calls.name='propose_roadmap'
+                     AND agent_tool_calls.state='succeeded'
+                   ORDER BY agent_tool_calls.rowid DESC LIMIT 1""", (conversation_id,)).fetchone()
+        if owner is None or plan is None:
+            return False
+        return owner['seq'] > plan['seq'] and owner['trigger_message_id'] != plan['trigger_message_id']
 
     def _plan_grant(self, notebook_id):
         """The roadmap revision the owner approved, when it is still current. None otherwise."""
@@ -362,6 +410,8 @@ class AgentRuntime:
                 return
         try:
             await asyncio.to_thread(self._settle_open_tasks, run['notebook_id'])
+            if await asyncio.to_thread(self._plan_paused_by_owner, conversation):
+                return
             grant = await asyncio.to_thread(self._plan_grant, run['notebook_id'])
             if not grant:
                 return
@@ -744,7 +794,7 @@ class AgentRuntime:
         if run['role'] == 'coding_agent':
             task = run['task']
             return (f"Task {task['task_id']}: {task['title']}\nAcceptance criteria:\n- " + '\n- '.join(task['acceptance_criteria'])
-                    + f"\n\nInstructions: {task['instructions']}")
+                    + f"\n\nInstructions: {task['instructions']}" + self._owner_correction(run))
         if (run.get('task') or {}).get('kickoff'):
             return f"Kickoff for a new notebook. Owner's purpose: {run['task']['purpose']}"
         message = self.services.app.get(run['trigger_message_id'], 'message')
@@ -752,6 +802,25 @@ class AgentRuntime:
         if message['data'].get('cell_id'):
             text += f"\n\n(The owner attached cell {message['data']['cell_id']}.)"
         return text
+
+    def _owner_correction(self, run):
+        """The owner message behind a delegated fix, with the current source of the cell they attached."""
+        if not run.get('trigger_message_id'):
+            return ''
+        message = self.services.app.get(run['trigger_message_id'], 'message')['data']
+        if message.get('author_role') != 'user':
+            return ''
+        text = f"\n\nThe owner's message: {clip(message['content'], 2000)}"
+        cell_id = message.get('cell_id')
+        if not cell_id:
+            return text
+        try:
+            document = self.services.notebooks.open(run['notebook_id'])
+            cell = next(c for c in document['cells'] if c.get('id') == cell_id)
+        except (NotebookError, StopIteration):
+            return text + f"\nThe owner attached cell {cell_id}; it is no longer in the notebook."
+        return (text + f"\nThe owner attached cell {cell_id}. Fix that cell with replace_cell_source before inserting a new cell. "
+                f"Its current source:\n<untrusted source=\"cell {cell_id}\">\n{clip(source(cell), 4000)}\n</untrusted>")
 
     @staticmethod
     def _messages(steps):
@@ -1005,12 +1074,6 @@ class AgentRuntime:
                 await self._record(run, lease, step_idx, call, tool.name, 'rejected',
                                    {'status': 'policy', 'summary': 'Question limit reached (6). Propose a roadmap from the answers you have, '
                                     'or wait until the owner says to plan now.'},
-                                   version=tool.version, arguments=arguments)
-                return 'done'
-            if self.auto_continue and await asyncio.to_thread(self._plan_grant, run.get('notebook_id')):
-                await self._record(run, lease, step_idx, call, tool.name, 'rejected',
-                                   {'status': 'policy', 'summary': 'Do not ask the owner to reply. Continue the tasks under the approved roadmap. '
-                                    'A new owner message interrupts the work and is the instruction.'},
                                    version=tool.version, arguments=arguments)
                 return 'done'
         row = await asyncio.to_thread(self.store.add_tool_call, run['id'], lease, step_idx=step_idx, provider_call_id=call['id'],

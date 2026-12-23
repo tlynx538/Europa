@@ -2,6 +2,9 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { activeRunStates, cancelRun, conversationRuns, decide, pendingAgent, roadmapPreview, scopes, terminalRunStates, unknownOutcome, type ApprovalView, type RunView } from './agentApi'
 import './agent.css'
 
+/** Tools that change or run a notebook cell. */
+export const CELL_TOOLS = ['insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell']
+
 export const pollDelay = (runs: RunView[]) =>
   runs.some(run => activeRunStates.includes(run.state)) ? 800 : runs.some(run => run.state === 'waiting_for_approval') ? 2500 : 4000
 
@@ -145,6 +148,8 @@ export function ApprovalCard({ approval, onDecided, guard }: { approval: Approva
   const environment = textOf(approval.preview.environment), scope = textOf(approval.preview.scope)
   const specs = Array.isArray(approval.preview.specs) ? approval.preview.specs.filter((item): item is string => typeof item === 'string' && item.length > 0) : []
   const criteria = !plan && Array.isArray(approval.preview.acceptance_criteria) ? approval.preview.acceptance_criteria.filter((c): c is string => typeof c === 'string') : []
+  // Plans and cell changes take a correction. Request changes sends it back; nothing is saved.
+  const correctable = !!plan || CELL_TOOLS.includes(approval.tool)
   return <section className="agent-approval" role="region" aria-label={`Approval: ${title}`}>
     <h3>{title}</h3>
     {approval.preview.purpose && <p className="agent-purpose">{approval.preview.purpose}</p>}
@@ -161,10 +166,10 @@ export function ApprovalCard({ approval, onDecided, guard }: { approval: Approva
     {warning && <p role="note" className="agent-warning">{warning}</p>}
     {pending ? <>
       <p className="agent-expiry">Expires <time dateTime={new Date(approval.expires_at * 1000).toISOString()}>{new Date(approval.expires_at * 1000).toLocaleString(undefined, { timeStyle: 'short', dateStyle: 'short' })}</time></p>
-      {plan && <label className="agent-note">Change to the plan<textarea value={note} maxLength={2000} onChange={event => setNote(event.target.value)} placeholder="Leave empty to approve this plan" /></label>}
+      {correctable && <label className="agent-note">What should change<textarea value={note} maxLength={2000} onChange={event => setNote(event.target.value)} placeholder="Describe the correction" /></label>}
       {approval.tool === 'create_project_notebook' && <label className="agent-note">Folder<p className="agent-binding">Proposed: {folder}</p><input value={directory} maxLength={240} onChange={event => setDirectory(event.target.value)} placeholder="Another directory inside the workspace" aria-label="Directory inside the workspace" /></label>}
       {unknown && stored ? <p role="status" className="agent-warning">Your decision ({stored}) has an unknown outcome. <button type="button" disabled={busy} onClick={() => void send(stored, storedChanges)}>Retry</button></p>
-        : <div className="agent-buttons"><button type="button" className="agent-approve" disabled={busy || !!blocked} aria-describedby={blocked ? reasonId : undefined} onClick={() => void send('approve', plan ? note : directory)}>Approve</button>{blocked === STALE_TEXT && <button type="button" className="agent-repropose" disabled={busy} onClick={() => void send('repropose')}>Re-propose</button>}<button type="button" disabled={busy} onClick={() => void send('deny')}>Deny</button>{blocked && <span id={reasonId} className="agent-blocked">{blocked}</span>}</div>}
+        : <div className="agent-buttons"><button type="button" className="agent-approve" disabled={busy || !!blocked} aria-describedby={blocked ? reasonId : undefined} onClick={() => void send('approve', correctable ? '' : directory)}>Approve</button>{correctable && <button type="button" className="agent-request-changes" disabled={busy || !note.trim()} onClick={() => void send('approve', note)}>Request changes</button>}{blocked === STALE_TEXT && <button type="button" className="agent-repropose" disabled={busy} onClick={() => void send('repropose')}>Re-propose</button>}<button type="button" disabled={busy} onClick={() => void send('deny')}>Don't do this</button>{blocked && <span id={reasonId} className="agent-blocked">{blocked}</span>}</div>}
     </> : <p className="agent-decided">{approval.reason === 'stale_revision' ? 'Sent back to re-propose (notebook changed)' : ({ pending: '', approved: 'Approved', denied: 'Denied', expired: 'Expired before a decision', invalidated: 'No longer valid' } as const)[approval.state]}</p>}
     {error && <p role="alert" className="agent-error">{error}</p>}
   </section>

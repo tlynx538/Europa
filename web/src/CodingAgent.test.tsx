@@ -104,7 +104,7 @@ it('renders the system/tool assignment message, then its run panel with the pend
   expect(article.nextElementSibling?.contains(card)).toBe(true)
   expect(within(card).getByText('P = [[0.9, 0.1], [0.5, 0.5]]').tagName).toBe('PRE')
   expect((within(card).getByRole('button', { name: 'Approve' }) as HTMLButtonElement).disabled).toBe(false)
-  expect((within(card).getByRole('button', { name: 'Deny' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((within(card).getByRole('button', { name: "Don't do this" }) as HTMLButtonElement).disabled).toBe(false)
 })
 
 it('disables Approve on cell approvals while drafts exist or the revision differs; Deny and other cards stay enabled', async () => {
@@ -113,7 +113,7 @@ it('disables Approve on cell approvals while drafts exist or the revision differ
   const delegate = approval('delegate_task', { title: "Assign 'A' to the Coding Agent", acceptance_criteria: ['x'], instructions: 'Do it', roadmap_revision: 4 })
   const guarded = (guard: { drafts: boolean; revision?: number }) => render(<>{[execute, plan, delegate].map(a => <ApprovalCard key={a.id} approval={a} guard={guard} />)}</>)
   const approveOf = (title: string) => within(screen.getByRole('region', { name: `Approval: ${title}` })).getByRole('button', { name: 'Approve' }) as HTMLButtonElement
-  const denyOf = (title: string) => within(screen.getByRole('region', { name: `Approval: ${title}` })).getByRole('button', { name: 'Deny' }) as HTMLButtonElement
+  const denyOf = (title: string) => within(screen.getByRole('region', { name: `Approval: ${title}` })).getByRole('button', { name: "Don't do this" }) as HTMLButtonElement
 
   const drafts = guarded({ drafts: true, revision: 5 })
   expect(approveOf('Run code cell').disabled).toBe(true)
@@ -148,7 +148,7 @@ it('the notebook view passes its drafts to approval cards', async () => {
   const approve = within(card).getByRole('button', { name: 'Approve' }) as HTMLButtonElement
   expect(approve.disabled).toBe(true)
   expect(reason(approve)).toBe('Save or discard your edits first.')
-  expect((within(card).getByRole('button', { name: 'Deny' }) as HTMLButtonElement).disabled).toBe(false)
+  expect((within(card).getByRole('button', { name: "Don't do this" }) as HTMLButtonElement).disabled).toBe(false)
 })
 
 it('folds narration into one Agent activity line and keeps the owner, the question, and a real summary visible', async () => {
