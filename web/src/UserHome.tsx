@@ -1,4 +1,5 @@
 import { ProfileMenu, useProfile } from './Login'
+import { isDark, setTheme, useTheme } from './theme'
 import { workspaceUrl } from './PhysicalWorkspace'
 import { useDashboardData, type RecentNotebook } from './useDashboardData'
 import { useWorkspaceOperations } from './workspaceCreate'
@@ -50,17 +51,24 @@ export function UserHome({ navigate }: { navigate: Navigate }) {
   const notebooks = data.recent.slice(0, LIMIT)
   const creating = operations.busy || !!operations.pending
   const hello = greeting(new Date().getHours())
+  // "vinayak-jaiwant-mooliyil" greets as "Vinayak": usernames are handles, the greeting wants a name.
+  const handle = profile?.username.split(/[-_.]/)[0] ?? ''
+  const name = handle.charAt(0).toUpperCase() + handle.slice(1)
+  const dark = isDark(useTheme())
 
   return <div className="dashboard user-home">
     <header className="dashboard-header"><div>
       <a href="/" className="notebook-wordmark dashboard-wordmark" aria-current="page" onClick={event => event.preventDefault()}>Europa</a>
       <span className="dashboard-header-actions">
+        <button type="button" className="user-home-theme" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'} onClick={() => setTheme(dark ? 'light' : 'dark')}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d={dark ? 'M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M5.6 18.4l-1.4 1.4M19.8 4.2l-1.4 1.4M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z' : 'M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'} /></svg>
+        </button>
         <a href={workspaceUrl('')} className="user-home-files" onClick={event => { event.preventDefault(); void navigate(workspaceUrl('')) }}>Files</a>
         <ProfileMenu />
       </span>
     </div></header>
     <main className="user-home-main" aria-labelledby="user-home-title">
-      <h1 id="user-home-title">{profile ? `${hello}, ${profile.username}` : hello}</h1>
+      <h1 id="user-home-title">{name ? `${hello}, ${name}` : hello}</h1>
       <p className="user-home-lede">Pick up where you left off, or start something new.</p>
       <div className="user-home-grid">
         <div>

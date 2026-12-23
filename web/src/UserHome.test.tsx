@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { UserHome } from './UserHome'
+import { AuthGate } from './Login'
 
 beforeEach(() => {
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', '') }
@@ -84,4 +85,21 @@ it('keeps a failed creation pending and retries it with the same operation_id', 
   await waitFor(() => expect(navigate).toHaveBeenCalledWith('/browse?path=Ada%20Work'))
   const [first, second] = calls.filter(call => call.url === '/api/workspace/projects')
   expect(second.body).toEqual(first.body)
+})
+
+it('greets by the first part of the username and switches between light and dark', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/auth/status') return new Response(JSON.stringify({ needs_setup: false, authenticated: true, username: 'vinayak-jaiwant-mooliyil', required: true }))
+    if (url === '/api/auth/me') return new Response(JSON.stringify({ id: 'p1', username: 'vinayak-jaiwant-mooliyil' }))
+    if (url.startsWith('/api/dashboard/recent')) return new Response(JSON.stringify({ items: [] }))
+    return new Response(JSON.stringify({ detail: 'unexpected' }), { status: 404 })
+  }))
+  render(<AuthGate><UserHome navigate={async () => true} /></AuthGate>)
+  const heading = await screen.findByRole('heading', { level: 1 })
+  expect(heading.textContent).toMatch(/, Vinayak$/)
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to dark mode' }))
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  expect(localStorage.getItem('europa.theme')).toBe('dark')
+  fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }))
+  expect(document.documentElement.dataset.theme).toBe('light')
 })

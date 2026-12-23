@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { json, request, SIGN_IN_REQUIRED } from './api'
 import { ActionItem, ActionMenu, ActionSeparator } from './ActionMenu'
 import { selectProfileStorage } from './profileStorage'
+import { currentTheme } from './theme'
 
 export type Profile = { id: string; username: string }
 type AuthStatus = { needs_setup: boolean; authenticated: boolean; username: string | null; required?: boolean }
@@ -82,8 +83,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
     } catch (e) { setView({ kind: 'error', message: message(e) }) }
   }, [])
   useEffect(() => {
-    // The app applies the saved theme once it mounts; signed-out pages honor it too.
-    document.documentElement.dataset.theme ||= localStorage.getItem('europa.theme') ?? 'light'
+    // Every page, signed in or out, draws in the saved theme.
+    document.documentElement.dataset.theme = currentTheme()
     void load()
   }, [load])
   useEffect(() => {

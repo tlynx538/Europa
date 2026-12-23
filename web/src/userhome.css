@@ -3,6 +3,9 @@
 .user-home { container: dashboard userhome / inline-size; }
 .user-home-files { color: var(--muted); font-size: 13px; text-decoration: none; }
 .user-home-files:hover { color: var(--ink); }
+.dashboard .user-home-theme { display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.dashboard .user-home-theme:hover { color: var(--ink); background: var(--hover); }
+.user-home-theme svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The bottom padding keeps the last items clear of the floating Assistant launcher. */
 .user-home-main { width: min(1040px, calc(100% - 48px)); margin: 0 auto; padding: 64px 0 112px; }
