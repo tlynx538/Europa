@@ -95,11 +95,10 @@
     </ul>
 
     <h2 id="publishing">Publishing this website</h2>
-    <p>This website lives in <code>site/</code> and is published by GitHub Pages at <a href="https://europa.vjaiwantx.co/">europa.vjaiwantx.co</a>.</p>
+    <p>This website lives in <code>site/</code> and is hosted on Vercel at <a href="https://europa.vjaiwantx.co/">europa.vjaiwantx.co</a>.</p>
     <ul>
-      <li><strong>Automatic deploys.</strong> The workflow in <code>.github/workflows/pages.yml</code> publishes <code>site/</code> on every push to <code>main</code> that changes the site. You can also run it by hand from the Actions tab.</li>
-      <li><strong>DNS.</strong> Add a CNAME record for <code>europa</code> pointing to <code>tlynx538.github.io</code> at the DNS provider for <code>vjaiwantx.co</code>.</li>
-      <li><strong>Repository settings.</strong> In Settings → Pages, set Source to <strong>GitHub Actions</strong>, set Custom domain to <code>europa.vjaiwantx.co</code>, and turn on <strong>Enforce HTTPS</strong> once the certificate is ready.</li>
+      <li><strong>Automatic deploys.</strong> The Vercel project <code>europa</code> is connected to this repository with <code>site/</code> as its root directory. Every push to <code>main</code> goes live; pull requests get a preview link.</li>
+      <li><strong>Domain.</strong> <code>europa.vjaiwantx.co</code> is added to the Vercel project. In Cloudflare DNS it is a CNAME record pointing to the target Vercel shows for the domain, set to DNS only (grey cloud) so Vercel can issue the HTTPS certificate.</li>
     </ul>
     <p>The site has no build step. Links start with <code>/</code> because the site is served from the root of its own domain. To preview it locally:</p>
     <pre><code>.venv/bin/python -m http.server 8090 --bind 127.0.0.1 -d site</code></pre>
