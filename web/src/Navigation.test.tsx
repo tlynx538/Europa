@@ -6,6 +6,7 @@ import { Navigation } from './Navigation'
 afterEach(() => { cleanup(); localStorage.clear(); history.replaceState(null, '', '/'); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 it('offers root Browse without replacing ordinary folders with unverified projects', async () => {
+  history.replaceState(null, '', '/browse')
   vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.includes('/workspace?') ? { path: '', items: [{ name: 'Research', type: 'directory', size: null, modified: 0 }], next_cursor: null } : url.includes('/recent') ? { items: [] } : url.includes('/projects?') ? { items: [], next_cursor: null } : [])))
   render(<Navigation openNotebook={async () => true} renderNotebook={() => null} />)
   fireEvent.click(await screen.findByRole('button', { name: 'Research' }))
@@ -34,16 +35,32 @@ it('guards Europa Home from a text editor with an unresolved save', async () => 
   expect(screen.getByRole('alert').textContent).toMatch(/unknown outcome/)
 })
 
-it('opens the Files dashboard at root and preserves directory browser history', async () => {
-  vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ path: '', items: [{ name: 'Research', type: 'directory', size: null, modified: 0 }], next_cursor: null })))
+it('opens User Home at / and Files at /browse, with the wordmark returning Home', async () => {
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.includes('/recent') ? { items: [] } : { path: '', items: [{ name: 'Research', type: 'directory', size: null, modified: 0 }], next_cursor: null })))
   render(<Navigation openNotebook={async () => true} renderNotebook={() => <p>Editor</p>} />)
-  expect(location.pathname).toBe('/')
+  expect(await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)$/ })).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: 'Files' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Open files' }))
+  await waitFor(() => expect(location.pathname + location.search).toBe('/browse'))
+  expect(await screen.findByRole('tab', { name: 'Files' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: 'Europa' }))
+  await waitFor(() => expect(location.pathname + location.search).toBe('/'))
+  expect(await screen.findByRole('heading', { name: 'Start' })).toBeTruthy()
+})
+
+it('preserves directory browser history in Files with Files as the breadcrumb root', async () => {
+  history.replaceState(null, '', '/browse')
+  vi.stubGlobal('fetch', async (url: string) => new Response(JSON.stringify(url.includes('/sessions') ? { items: [], next_cursor: null } : { path: '', items: [{ name: 'Research', type: 'directory', size: null, modified: 0 }], next_cursor: null })))
+  render(<Navigation openNotebook={async () => true} renderNotebook={() => <p>Editor</p>} />)
   expect(await screen.findByRole('tab', { name: 'Files' })).toBeTruthy()
   fireEvent.click(await screen.findByRole('button', { name: 'Research' }))
   await waitFor(() => expect(location.search).toBe('?path=Research'))
-  act(() => { history.pushState(null, '', '/'); dispatchEvent(new PopStateEvent('popstate')) })
-  await waitFor(() => expect(location.pathname).toBe('/'))
-  expect(screen.getByRole('navigation', { name: 'Current directory' }).textContent).toBe('Home')
+  expect(screen.getByRole('navigation', { name: 'Current directory' }).textContent).toBe('Files / Research')
+  act(() => { history.pushState(null, '', '/browse'); dispatchEvent(new PopStateEvent('popstate')) })
+  await waitFor(() => expect(location.search).toBe(''))
+  expect(screen.getByRole('navigation', { name: 'Current directory' }).textContent).toBe('Files')
+  fireEvent.click(screen.getByRole('tab', { name: 'Running' }))
+  await waitFor(() => expect(location.pathname + location.search).toBe('/browse?view=running'))
 })
 
 it('completes a delayed explicit recent-open event after returning Home without another open', async () => {
@@ -60,7 +77,7 @@ it('completes a delayed explicit recent-open event after returning Home without 
   render(<Navigation openNotebook={async () => true} renderNotebook={() => <p>Editor</p>} />)
   await screen.findByText('Editor')
   fireEvent.click(screen.getByRole('link', { name: 'Europa' }))
-  await screen.findByRole('tab', { name: 'Files' })
+  await screen.findByRole('heading', { name: 'Start' })
   expect(event).not.toHaveBeenCalled()
   await act(async () => { completeVisit() })
   await waitFor(() => expect(event).toHaveBeenCalledTimes(1))

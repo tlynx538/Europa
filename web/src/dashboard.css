@@ -11,18 +11,10 @@
 .dashboard-menubar { display: flex; align-items: center; gap: 2px; }
 .dashboard-menubar .menu-trigger { height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); font-size: 13px; }
 .dashboard-header-actions { margin-left: auto; display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 12px; }
-.dashboard .assistant-toggle[aria-pressed=true] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
 .dashboard button, .dashboard input { border-radius: var(--radius-control); }
 .dashboard button { font-size: 13px; padding: 5px 11px; }
-/* Files column and the Assistant dock. The dock stacks under the files below 760px (container query below). */
-.dashboard-body { width: min(1170px, calc(100% - 40px)); margin: 24px auto 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
-.dashboard-body.with-assistant { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); }
-/* Below this width the dock would squeeze the files table into wrapping rows: stack it under the files instead. */
-@container dashboard (max-width: 1180px) { .dashboard-body.with-assistant { grid-template-columns: minmax(0, 1fr); } }
-.dashboard-workspace { grid-column: auto; min-width: 0; padding: 0 0 48px; }
-.dashboard-recent-strip { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 12px; color: var(--muted); }
-.dashboard-recent-strip ul { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-x: auto; min-width: 0; }
-.dashboard .dashboard-recent-strip button { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+/* The bottom padding keeps the last rows clear of the floating Assistant launcher. */
+.dashboard-workspace { width: min(1170px, calc(100% - 40px)); min-width: 0; margin: 24px auto 0; padding: 0 0 96px; }
 .dashboard-tabs { display: flex; border-bottom: 1px solid var(--line); gap: 2px; }
 .dashboard-tabs [role=tab] { font-size: 14px; padding: 10px 22px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 1px solid var(--line); background: transparent; border-radius: 4px 4px 0 0; color: var(--muted); }
 .dashboard-tabs [aria-selected=true] { background: var(--surface); border-color: var(--line); border-bottom-color: var(--surface); color: var(--ink); }
@@ -71,8 +63,8 @@
 .dashboard-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dashboard-preview-note { display: flex; justify-content: center; gap: 12px; padding: 8px 16px; font-size: 12px; background: var(--warning-soft); color: var(--warning); }
 @container dashboard (max-width: 760px) {
-  .dashboard-header > div, .dashboard-body { width: calc(100% - 24px); }
-  .dashboard-body, .dashboard-body.with-assistant { grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
+  .dashboard-header > div, .dashboard-workspace { width: calc(100% - 24px); }
+  .dashboard-workspace { margin-top: 16px; }
   .dashboard [role=tabpanel] { padding: 12px 10px 24px; }
   .dashboard-toolbar { flex-wrap: wrap; padding: 10px 0; gap: 10px; }
   .dashboard-actions { margin-left: auto; }

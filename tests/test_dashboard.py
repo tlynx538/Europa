@@ -76,7 +76,10 @@ async def test_recent_order_identity_locations_restart_and_missing_are_read_only
     items = response.json()['items']
     assert [item['id'] for item in items] == [private, physical]
     assert items[0]['location'] == 'Private catalog'
-    assert items[1]['location'] == 'Home / Work'
+    assert items[1]['location'] == 'Files / Work'
+    # A physical notebook inside a verified project names that project; catalog notebooks have none.
+    assert items[0]['project'] is None
+    assert items[1]['project'] == {'id': project.json()['id'], 'path': 'Work'}
     assert all(item['available'] for item in items)
     assert journal.db.total_changes == before and store._manifest() == manifest
     journal.close(); journal.__init__(root.parent / 'application', store)
@@ -86,7 +89,7 @@ async def test_recent_order_identity_locations_restart_and_missing_are_read_only
     (root / 'Work').rename(root / 'Moved')
     unavailable = (await call(app, 'get', 'dashboard/recent')).json()['items']
     assert [item['id'] for item in unavailable] == [private, physical]
-    assert all(not item['available'] and item['location'] == 'Unavailable' for item in unavailable)
+    assert all(not item['available'] and item['location'] == 'Unavailable' and item['project'] is None for item in unavailable)
     assert not app.state.supervisor.notebooks
 
 

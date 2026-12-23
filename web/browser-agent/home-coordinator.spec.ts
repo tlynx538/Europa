@@ -6,11 +6,11 @@ import { join, resolve } from 'node:path'
 // Every wait is on persisted state: thread messages, approval cards and API listings.
 const captures = resolve('../docs/screenshots/phase4b')
 const desktop = { width: 1360, height: 900 }, mobile = { width: 390, height: 844 }
-const panel = (page: Page) => page.getByRole('complementary', { name: 'Assistant' })
+const panel = (page: Page) => page.getByRole('dialog', { name: 'Assistant' })
+const launcher = (page: Page) => page.getByRole('button', { name: 'Open Assistant' })
 const coordinator = (page: Page) => page.locator('.home-thread [data-author="coordinator"]')
 const owner = (page: Page) => page.locator('.home-thread [data-author="user"]')
-const panelSummary = (page: Page) => panel(page).locator('.assistant-dock-header')
-const runSummaries = (page: Page) => panel(page).locator('.home-thread details.agent-run > summary')
+const runs = (page: Page) => panel(page).locator('.home-thread .assistant-activity')
 const fileRow = (page: Page, name: string) => page.locator('.dashboard-table .dashboard-filename', { hasText: name })
 
 async function capture(page: Page, name: string, size = desktop) {
@@ -34,15 +34,22 @@ async function rootNames(request: APIRequestContext) {
   return ((await response.json()).items as { name: string }[]).map(item => item.name).sort()
 }
 
-/** Open Home with a fresh Home conversation so journeys do not share a thread. */
-async function freshHome(page: Page) {
-  await page.goto('/')
+/** The launcher remembers the open panel per profile; open it only when it is closed. */
+async function openAssistant(page: Page) {
+  await expect(launcher(page)).toBeVisible()
+  if (await launcher(page).getAttribute('aria-expanded') !== 'true') await launcher(page).click()
   await expect(panel(page)).toBeVisible()
-  await expect(panelSummary(page)).toContainText('Practice assistant (not a live model)')
+}
+
+/** Open Files with the Assistant on a fresh Home conversation so journeys do not share a thread. */
+async function freshHome(page: Page) {
+  await page.goto('/browse')
+  await openAssistant(page)
+  await expect(panel(page).locator('.assistant-footer')).toHaveText('Practice assistant (not a live model)')
   const created = page.waitForResponse(r => r.url().endsWith('/api/agent/home/conversations') && r.request().method() === 'POST')
-  await panel(page).getByRole('button', { name: 'New', exact: true }).click()
+  await panel(page).getByRole('button', { name: 'New chat', exact: true }).click()
   expect((await created).status()).toBe(201)
-  await expect(panel(page).locator('.home-empty')).toBeVisible()
+  await expect(panel(page).locator('.assistant-empty')).toBeVisible()
   await expect(panel(page).getByRole('textbox', { name: 'Message the Assistant' })).toBeEnabled()
 }
 
@@ -62,7 +69,9 @@ test('discussion only: reply with a question and nothing is created', async ({ p
   await expect(page.getByRole('tab', { name: 'Running', exact: true })).toBeVisible()
   await ask(page, 'How do inflation and housing prices relate?')
   await expect(coordinator(page).last()).toContainText('Would you like me to set up a notebook for this?')
-  await expect(runSummaries(page)).toHaveText(['Completed · 0 actions'])  // fresh thread: exactly one run
+  await expect(runs(page)).toHaveCount(1)  // fresh thread: exactly one run, and it used no tools
+  await expect(runs(page)).toHaveAttribute('data-state', 'completed')
+  await expect(runs(page).locator('summary')).toHaveCount(0)
   await expect(page.getByRole('region', { name: /^Approval:/ })).toHaveCount(0)
   expect(await rootNames(request)).toEqual(before)
   await capture(page, 'discussion')
@@ -93,7 +102,7 @@ test('create: Markov chain proposal, approval, Files refresh, open notebook, ret
   expect(await rootNames(request)).toContain('Markov Chain')
   const inside = await (await request.get('/api/workspace?path=Markov%20Chain')).json()
   expect((inside.items as { name: string }[]).map(item => item.name)).toEqual(['markov-chain.ipynb'])
-  await expect(runSummaries(page)).toHaveText(['Completed · 1 action'])
+  await expect(runs(page).locator('summary')).toHaveText(['Used 1 tool'])
   await capture(page, 'created')
   await capture(page, 'created', mobile)
 
@@ -110,14 +119,16 @@ test('create: Markov chain proposal, approval, Files refresh, open notebook, ret
   await expect(page.getByRole('region', { name: 'Approval: Create roadmap' })).toBeVisible()
   await capture(page, 'notebook-origin')
 
+  // The wordmark returns to User Home; the Assistant stays open there with the same thread.
   await page.getByRole('link', { name: 'Europa', exact: true }).click()
   await expect(page).toHaveURL(/\/$/)
+  await expect(panel(page)).toBeVisible()
   await expect(coordinator(page).filter({ hasText: 'Created Markov Chain/markov-chain.ipynb' })).toHaveCount(1)
   await expect(owner(page).last()).toContainText('I want to understand a simple Markov chain.')
 
   await page.reload()
   await expect(coordinator(page).filter({ hasText: 'Created Markov Chain/markov-chain.ipynb' })).toHaveCount(1)
-  await expect(fileRow(page, 'Markov Chain')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Recent projects' })).toContainText('Markov Chain')
   await expect(page.getByRole('region', { name: /^Approval:/ })).toHaveCount(0)
   const open = coordinator(page).filter({ hasText: 'Created Markov Chain/markov-chain.ipynb' }).getByRole('button', { name: 'Open notebook' })
   await open.click()

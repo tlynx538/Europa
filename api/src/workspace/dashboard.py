@@ -16,7 +16,7 @@ FRESH_SECONDS = 15
 
 
 def document_info(store, app, notebook):
-    result = {'id': notebook, 'title': 'Unavailable notebook', 'location': 'Unavailable', 'available': False}
+    result = {'id': notebook, 'title': 'Unavailable notebook', 'location': 'Unavailable', 'available': False, 'project': None}
     try:
         if hasattr(store, 'dashboard_info'):
             document, location = store.dashboard_info(notebook)
@@ -29,13 +29,15 @@ def document_info(store, app, notebook):
         store._title(meta.get('title'))
         result.update(title=meta['title'], available=True)
         if location:
-            result['location'] = 'Home' + (' / ' + location['path'].rsplit('/', 1)[0].replace('/', ' / ') if '/' in location['path'] else '')
+            result['location'] = 'Files' + (' / ' + location['path'].rsplit('/', 1)[0].replace('/', ' / ') if '/' in location['path'] else '')
+            if location.get('project_id') and location.get('project_path'):
+                result['project'] = {'id': location['project_id'], 'path': location['project_path']}
         else:
             row = app.db.execute("SELECT records.data FROM memberships JOIN records ON records.id=memberships.project_id WHERE memberships.notebook_id=? AND associated=1", (notebook,)).fetchone()
             import json
             result['location'] = 'Catalog / ' + json.loads(row['data'])['title'] if row else 'Private catalog'
     except Exception:
-        result.update(title='Unavailable notebook', location='Unavailable', available=False)
+        result.update(title='Unavailable notebook', location='Unavailable', available=False, project=None)
         # Never publish stale paths or project claims when verification fails.
         pass
     return result

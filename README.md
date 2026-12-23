@@ -124,7 +124,7 @@ underscore; case does not matter) and a password of at least 8 characters, then
 signs you in. The first account keeps the configured notebook, application and
 workspace roots. Each later account gets its own files, notebooks, projects and
 conversations under `EUROPA_APPLICATION_ROOT/people/<id>/`. The account menu in
-the Home header shows your username, **Switch account…** and **Sign out**.
+the Home and Files headers shows your username, **Switch account…** and **Sign out**.
 Accounts made before usernames existed sign in with their old name lowercased,
 with spaces and punctuation turned into dashes (`Ada Lovelace` becomes
 `ada-lovelace`).
@@ -156,11 +156,19 @@ Useful editor shortcuts:
 | Copy/paste a cell within Europa (command mode) | C / V |
 | Change selected cell to Markdown/code (command mode) | M / Y |
 
-Europa opens to the Phase 3H Files dashboard. The Europa wordmark
-returns Home through the existing draft/receipt guard; **File → Close Notebook**
+After sign-in Europa opens on Home (`/`), a welcome page with **Start** actions
+(**New project…**, **New notebook…**, **Open files**, **Browse notebooks**), your
+**Recent** projects and notebooks from persisted open history, and a short
+**What's new** list. A recent project is the workspace project of a recently opened
+notebook; it opens in Files. **New project…** and **New notebook…** use the same
+journaled workspace operations as Files, including exact retry of a pending operation.
+
+**Files** (`/browse`, with `?path=` for a directory and `?view=running` for Running)
+is the Phase 3H Files dashboard; its breadcrumb starts at **Files**. The Europa
+wordmark returns Home through the existing draft/receipt guard; **File → Close Notebook**
 returns to the verified source directory. Neither action shuts down a kernel.
-**File → Existing catalog projects / notebooks** retains access to private data
-without migration. The Recent menu uses persisted open history. Running shows
+**File → Older projects / Older notebooks** retains access to private data
+without migration. The Recent menu in Files uses the same open history. Running shows
 bounded, read-only observations of managed notebooks and their kernels, including
 Stopped, Unknown and Needs attention. Kernel shutdown remains unavailable in the
 dashboard. See the [checkpoint validation](docs/phase3h-home-dashboard-validation.md)
@@ -227,13 +235,14 @@ For the complete runtime configuration, consult:
 
 ## Home Coordinator (Phase 4B)
 
-From Europa Home, an optional **Assistant** dock (the right column; **Assistant** in the
-header shows or hides it) lists files and running notebooks, offers **Open notebook** for
+On Home and Files, a round **Assistant** button in the bottom-right corner opens a small
+chat panel (Escape or the close button hides it; it remembers whether it was open for
+each account). The Assistant lists files and running notebooks, offers **Open notebook** for
 existing work, stops a notebook's runtime when asked (its kernels shut down and in-memory
 variables are lost), and may propose one project folder and one notebook. Nothing is
 created without an approval bound to the exact previewed actions; creation uses the
 existing journaled workspace APIs and never overwrites. The UI calls every agent role the
-Assistant. The dock is not shown unless agents are configured:
+Assistant. The button is not shown unless agents are configured:
 
 | Variable | Purpose |
 |---|---|

@@ -31,15 +31,42 @@ function server(options: { runStatus?: () => number; runs?: () => unknown[] } = 
   vi.stubGlobal('fetch', fetcher)
   return { calls, messages, fetcher }
 }
+const openAssistant = async () => fireEvent.click(await screen.findByRole('button', { name: 'Open Assistant' }))
 
-it('renders nothing and makes only the status request when agents are disabled', async () => {
+it('renders nothing, not even the launcher, and makes only the status request when agents are disabled', async () => {
   const fetcher = vi.fn(async () => new Response(JSON.stringify({ enabled: false, provider: null, model: null, reason: 'No agent provider configured' })))
   vi.stubGlobal('fetch', fetcher)
   const view = render(<HomeCoordinator navigate={async () => true} />)
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1))
   await new Promise(resolve => setTimeout(resolve, 50))
   expect(view.container.innerHTML).toBe('')
+  expect(screen.queryByRole('button', { name: 'Open Assistant' })).toBeNull()
   expect(fetcher.mock.calls.map(call => String((call as unknown[])[0]))).toEqual(['/api/agent/status'])
+})
+
+it('opens from the launcher into the composer, closes on Escape back to the launcher, and remembers the open state', async () => {
+  server()
+  const view = render(<HomeCoordinator navigate={async () => true} />)
+  const launcher = await screen.findByRole('button', { name: 'Open Assistant' })
+  expect(launcher.getAttribute('aria-expanded')).toBe('false')
+  expect(screen.queryByRole('dialog', { name: 'Assistant' })).toBeNull()
+  fireEvent.click(launcher)
+  const panel = screen.getByRole('dialog', { name: 'Assistant' })
+  expect(launcher.getAttribute('aria-expanded')).toBe('true')
+  const box = await screen.findByRole('textbox', { name: 'Message the Assistant' })
+  await waitFor(() => expect(document.activeElement).toBe(box))
+  fireEvent.click(screen.getByRole('button', { name: 'What notebooks do I have?' }))
+  expect((box as HTMLTextAreaElement).value).toBe('What notebooks do I have?')
+  fireEvent.keyDown(panel, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: 'Assistant' })).toBeNull()
+  expect(document.activeElement).toBe(launcher)
+  fireEvent.click(launcher)
+  fireEvent.click(screen.getByRole('button', { name: 'Close Assistant' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  fireEvent.click(launcher)
+  view.unmount()
+  render(<HomeCoordinator navigate={async () => true} />)
+  expect(await screen.findByRole('dialog', { name: 'Assistant' })).toBeTruthy()
 })
 
 it('renders nothing when status is unavailable or malformed', async () => {
@@ -52,6 +79,7 @@ it('renders nothing when status is unavailable or malformed', async () => {
 it('posts the owner message, then starts a run with exactly conversation, message and operation IDs', async () => {
   const { calls } = server()
   render(<HomeCoordinator navigate={async () => true} />)
+  await openAssistant()
   expect(await screen.findByText('Practice assistant (not a live model)')).toBeTruthy()
   const box = await screen.findByRole('textbox', { name: 'Message the Assistant' })
   await waitFor(() => expect((box as HTMLTextAreaElement).disabled).toBe(false))
@@ -72,6 +100,7 @@ it('posts the owner message, then starts a run with exactly conversation, messag
 it('keeps Shift+Enter as a newline', async () => {
   const { calls } = server()
   render(<HomeCoordinator navigate={async () => true} />)
+  await openAssistant()
   const box = await screen.findByRole('textbox', { name: 'Message the Assistant' })
   await waitFor(() => expect((box as HTMLTextAreaElement).disabled).toBe(false))
   fireEvent.change(box, { target: { value: 'line one' } })
@@ -84,6 +113,7 @@ it('reports an unknown run-start outcome and retries with the stored operation_i
   let status = 503
   const { calls } = server({ runStatus: () => status })
   render(<HomeCoordinator navigate={async () => true} />)
+  await openAssistant()
   const box = await screen.findByRole('textbox', { name: 'Message the Assistant' })
   await waitFor(() => expect((box as HTMLTextAreaElement).disabled).toBe(false))
   fireEvent.change(box, { target: { value: 'Forecast revenue' } })
@@ -98,14 +128,16 @@ it('reports an unknown run-start outcome and retries with the stored operation_i
   await waitFor(() => expect(screen.queryByText(/unknown outcome/)).toBeNull())
 })
 
-it('offers Open notebook on coordinator replies and refreshes the workspace on a newly succeeded creation', async () => {
+it('offers Open notebook on Assistant replies and announces a newly succeeded creation to the workspace', async () => {
   const navigate = vi.fn(async () => true), changed = vi.fn()
+  addEventListener('europa:workspace-changed', changed)
   let created = false
   const call = () => ({ id: 't1', name: 'create_project_notebook', state: created ? 'succeeded' : 'awaiting_approval', summary: null, status: null, links: null, data: null })
   const { messages } = server({ runs: () => [{ id: 'r1', role: 'home_coordinator', state: created ? 'completed' : 'waiting_for_approval', conversation_id: C, trigger_message_id: M,
     notebook_id: null, project_id: null, provider: 'demo', model: 'm', error: null, result: null, created_at: 1, updated_at: 1, finished_at: null, approvals: [], tool_calls: [call()] }] })
   messages.push(message(M, 'user', 'I want to understand a simple Markov chain.'))
-  render(<HomeCoordinator navigate={navigate} onWorkspaceChanged={changed} />)
+  render(<HomeCoordinator navigate={navigate} />)
+  await openAssistant()
   expect(await screen.findByText('Waiting for your approval')).toBeTruthy()
   expect(changed).not.toHaveBeenCalled()
   created = true
@@ -116,4 +148,5 @@ it('offers Open notebook on coordinator replies and refreshes the workspace on a
   consumeKickoffFocus()
   expect(changed).toHaveBeenCalledTimes(1)
   expect(document.querySelector('.home-thread [data-author="coordinator"]')?.textContent).toContain('Created Markov Chain/markov-chain.ipynb')
+  removeEventListener('europa:workspace-changed', changed)
 }, 10000)

@@ -13,7 +13,8 @@ const MARKOV = ['Define a transition matrix', 'Simulate transitions', 'Estimate 
 const PURPOSE = 'I want to understand a simple Markov chain model.'
 const ANSWER = 'I will simulate a three-state weather chain.'
 
-const panel = (page: Page) => page.getByRole('complementary', { name: 'Assistant' })
+const panel = (page: Page) => page.getByRole('dialog', { name: 'Assistant' })
+const launcher = (page: Page) => page.getByRole('button', { name: 'Open Assistant' })
 const homeCoordinator = (page: Page) => page.locator('.home-thread [data-author="coordinator"]')
 const owner = (page: Page) => page.locator('article.message[data-author="user"]')
 const coordinator = (page: Page) => page.locator('article.message[data-author="coordinator"]')
@@ -54,11 +55,13 @@ async function projectRoadmaps(request: APIRequestContext, title: string) {
 
 test('kickoff: questions and a draft plan after Open notebook, approve the draft, answer, revised plan bound to it', async ({ page, request }) => {
   test.setTimeout(180000)
-  // Home: create the project notebook (the Home approval covers only the creation).
+  // User Home: open the Assistant and create the project notebook (the Home approval covers only the creation).
   await page.goto('/')
+  await expect(launcher(page)).toBeVisible()
+  if (await launcher(page).getAttribute('aria-expanded') !== 'true') await launcher(page).click()
   await expect(panel(page)).toBeVisible()
   const fresh = page.waitForResponse(r => r.url().endsWith('/api/agent/home/conversations') && r.request().method() === 'POST')
-  await panel(page).getByRole('button', { name: 'New', exact: true }).click()
+  await panel(page).getByRole('button', { name: 'New chat', exact: true }).click()
   expect((await fresh).status()).toBe(201)
   const box = panel(page).getByRole('textbox', { name: 'Message the Assistant' })
   await expect(box).toBeEnabled()
