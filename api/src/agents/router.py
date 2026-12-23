@@ -3,11 +3,13 @@
 The request bodies cannot select a role, capability, author, budget or tool.
 """
 import asyncio
+import os
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query, Request
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from agents import settings as assistant
 from application.store import ApplicationError
 from identity.access import bundle
 
@@ -44,11 +46,22 @@ class Assign(Body):
     instructions: str | None = Field(default=None, max_length=4000)
 
 
+class Settings(Body):
+    provider: Literal[assistant.PROVIDERS]
+    model: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+    base_url: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]  # '' = the provider default
+    api_key: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] | None = None  # None keeps, '' removes
+
+
+def reason(item):
+    return item.agent_reason or 'Agents are not configured'
+
+
 def runtime(request):
-    value = bundle(request).agent
-    if value is None:
-        raise ApplicationError(getattr(request.app.state, 'agent_disabled_reason', None) or 'Agents are not configured', 503)
-    return value
+    item = bundle(request)
+    if item.agent is None:
+        raise ApplicationError(reason(item), 503)
+    return item.agent
 
 
 def view(store, run, *, detail=True):
@@ -79,11 +92,63 @@ def _public_data(call):
 
 @router.get('/status')
 async def status(request: Request):
-    value = bundle(request).agent
-    if value is None:
-        return {'enabled': False, 'provider': None, 'model': None,
-                'reason': getattr(request.app.state, 'agent_disabled_reason', None) or 'Agents are not configured'}
-    return value.status()
+    item = bundle(request)
+    if item.agent is None:
+        return {'enabled': False, 'provider': None, 'model': None, 'reason': reason(item)}
+    return item.agent.status()
+
+
+def settings_view(request, saved, agent, why):
+    """Saved choices and what is running. The key itself never leaves the server: only `has_key`."""
+    return {'provider': saved.get('provider', 'off'), 'model': saved.get('model', ''),
+            'base_url': saved.get('base_url', ''), 'has_key': bool(saved.get('api_key')),
+            'locked': assistant.locked(os.environ, request.app.state.agent_injected),
+            'enabled': agent is not None, 'reason': None if agent else why or 'Agents are not configured',
+            'active': {'provider': agent.provider.name, 'model': agent.provider.model} if agent else None}
+
+
+@router.get('/settings')
+async def settings_get(request: Request):
+    item = bundle(request)
+    saved = await asyncio.to_thread(assistant.read, item.application.boundary.fd)
+    return settings_view(request, saved, item.agent, item.agent_reason)
+
+
+@router.put('/settings')
+async def settings_put(request: Request):
+    """Validate with the same rules as startup, save, then restart this account's Assistant.
+    Works while the Assistant is off, so it never goes through `runtime()`."""
+    from agents.providers import configured_provider
+    from agents.runtime import invalid_arguments
+    # Parsed here, not as a FastAPI body: its default 422 echoes the input, which may hold the key.
+    try:
+        body = Settings.model_validate(await request.json())
+    except ValueError as exc:
+        raise ApplicationError(invalid_arguments(exc) if isinstance(exc, ValidationError)
+                               else 'Request body must be JSON', 422) from None
+    state = request.app.state
+    if state.agent_injected:
+        raise ApplicationError('This server sets the Assistant itself; it cannot be changed here', 409)
+    async with state.agent_lock:
+        item = bundle(request)
+        fd = item.application.boundary.fd
+        saved = await asyncio.to_thread(assistant.read, fd)
+        values = {'provider': body.provider, 'model': body.model, 'base_url': body.base_url,
+                  'api_key': saved.get('api_key', '') if body.api_key is None else body.api_key}
+        env = assistant.effective_env(values, os.environ)
+        provider = None
+        if env.get('EUROPA_AGENT_PROVIDER', '').strip():
+            provider, why = configured_provider(env)
+            if provider is None:
+                raise ApplicationError(why, 422)  # Provider messages never contain the key.
+        try:
+            await asyncio.to_thread(assistant.write, fd, values)
+        except BaseException:
+            if provider:
+                await provider.close()
+            raise
+        agent, why = await state.restart_agent(item, provider)
+        return settings_view(request, values, agent, why)
 
 
 @router.get('/home/conversation')

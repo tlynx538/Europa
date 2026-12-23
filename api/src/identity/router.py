@@ -38,7 +38,7 @@ def profiles(request):
 
 
 def public(profile):
-    return {'id': profile['id'], 'username': profile['username']}
+    return {'id': profile['id'], 'username': profile['username'], 'onboarded': profile['onboarded_at'] is not None}
 
 
 def signed_in(request):
@@ -59,11 +59,13 @@ def clear_cookie(response):
 @router.get('/status')
 async def status(request: Request):
     value = getattr(request.app.state, 'profiles', None)
+    # `onboarded` is false only for a signed-in account that has not finished or skipped first-run setup.
     if value is None:
-        return {'needs_setup': False, 'authenticated': True, 'username': None, 'required': False}
+        return {'needs_setup': False, 'authenticated': True, 'username': None, 'required': False, 'onboarded': True}
     profile = getattr(request.state, 'profile', None)
     return {'needs_setup': await asyncio.to_thread(value.identity.needs_setup), 'authenticated': profile is not None,
-            'username': profile['username'] if profile else None, 'required': True}
+            'username': profile['username'] if profile else None, 'required': True,
+            'onboarded': profile is None or profile['onboarded_at'] is not None}
 
 
 @router.post('/signup', status_code=201)
@@ -118,6 +120,14 @@ async def logout(request: Request, body: Operation):
 async def me(request: Request):
     profiles(request)
     return public(signed_in(request))
+
+
+@router.post('/onboarded', status_code=204)
+async def onboarded(request: Request):
+    """First-run setup finished or skipped for the signed-in account. Idempotent; no body."""
+    identity = profiles(request).identity
+    await asyncio.to_thread(identity.mark_onboarded, signed_in(request)['id'])
+    return Response(status_code=204)
 
 
 @router.post('/switch', status_code=204)

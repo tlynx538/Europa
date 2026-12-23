@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import { ProfileMenu, useProfile } from './Login'
+import { AssistantSettingsDialog, useAgentStatus } from './AssistantSettings'
 import { isDark, setTheme, useTheme } from './theme'
 import { workspaceUrl } from './PhysicalWorkspace'
 import { useDashboardData, type RecentNotebook } from './useDashboardData'
@@ -27,6 +29,7 @@ const ICONS = {
   folder: 'M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5zM8 12h8',
   plan: 'M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8z',
   correct: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
+  assistant: 'M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9zM18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z',
   people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 4.5a3.5 3.5 0 0 1 0 6.5M18 14.3c1.8.9 3 2.7 3 4.7',
 } as const
 const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[name]} /></svg>
@@ -52,6 +55,8 @@ export function UserHome({ navigate }: { navigate: Navigate }) {
   const handle = profile?.username.split(/[-_.]/)[0] ?? ''
   const name = handle.charAt(0).toUpperCase() + handle.slice(1)
   const dark = isDark(useTheme())
+  const assistantOff = useAgentStatus()?.enabled === false
+  const [settingUp, setSettingUp] = useState(false)
 
   return <div className="dashboard user-home">
     <header className="dashboard-header"><div>
@@ -76,6 +81,7 @@ export function UserHome({ navigate }: { navigate: Navigate }) {
               <li><button className="user-home-action" disabled={creating} onClick={() => operations.create('notebook', '')}><Icon name="notebook" />New notebook…</button></li>
               <li><button className="user-home-action" onClick={() => void navigate(workspaceUrl(''))}><Icon name="files" />Open files</button></li>
               <li><button className="user-home-action" onClick={() => void navigate('/notebooks')}><Icon name="library" />Browse notebooks</button></li>
+              {assistantOff && <li><button className="user-home-action" onClick={() => setSettingUp(true)}><Icon name="assistant" />Set up the Assistant…</button></li>}
             </ul>
             <div className="user-home-status">{operations.status}</div>
           </section>
@@ -112,5 +118,6 @@ export function UserHome({ navigate }: { navigate: Navigate }) {
       </div>
     </main>
     {operations.dialog}
+    <AssistantSettingsDialog open={settingUp} onClose={() => setSettingUp(false)} />
   </div>
 }

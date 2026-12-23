@@ -7,9 +7,10 @@ import type { Navigate } from './Navigation'
 import { projectConversation } from './conversationProjection'
 import { ConversationComposer, clearSentDraft, type CellReference } from './ConversationComposer'
 import { InlineCommentComposer, clearSentCommentDraft } from './InlineCommentComposer'
-import { activeRunStates, agentStatus, assignTask, cancelRun, pendingAgent, retryAgent, scopes, startRun, terminalRunStates, unknownOutcome, type RunView } from './agentApi'
+import { activeRunStates, assignTask, cancelRun, pendingAgent, retryAgent, scopes, startRun, terminalRunStates, unknownOutcome, type RunView } from './agentApi'
 import { AgentRunPanel, activityLine, linkedCell, toolLabel, useAgentRuns } from './AgentRun'
 import { AgentText, roleName } from './AgentText'
+import { useAgentStatus } from './AssistantSettings'
 import { NotebookThread, RunWorkLog, ThreadMessageBody, WorkingLine, type ThreadItem } from './NotebookThread'
 import type { Output } from './Output'
 import { consumeKickoffFocus, editingCell, kickoffFocusPending, openQuestion } from './kickoffFocus'
@@ -210,12 +211,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     if (panels.mobile) { panels.setLeft(false); panels.setRight(false) }
   }
   // ---------------------------------------------------------------- Notebook Coordinator (additive; nothing renders when agents are disabled)
-  const [agentEnabled, setAgentEnabled] = useState(false)
-  useEffect(() => {
-    let alive = true
-    agentStatus().then(status => { if (alive) setAgentEnabled(status.enabled === true) }).catch(() => { /* unavailable: agents stay disabled */ })
-    return () => { alive = false }
-  }, [])
+  const agentEnabled = useAgentStatus()?.enabled === true  // Unavailable or changed to off: agents stay disabled.
   const [askCoordinator, setAskCoordinator] = useState(() => localStorage.getItem(profileKey('agent.ask')) !== '0')
   const [runUnknown, setRunUnknown] = useState(false), [runError, setRunError] = useState(''), [runBusy, setRunBusy] = useState(false)
   const conversationId = conversation?.id

@@ -14,7 +14,7 @@ from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatc
 
 from notebooks.store import NotebookError
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 SESSION_SECONDS = 14 * 24 * 3600
 SLIDE_SECONDS = 3600
 FILES = ('identity.sqlite3', 'identity.sqlite3-wal', 'identity.sqlite3-shm', 'identity.sqlite3-journal')
@@ -25,7 +25,8 @@ PROFILES = """CREATE TABLE profiles (
     created_at REAL NOT NULL,
     notebook_root TEXT NOT NULL,
     application_root TEXT NOT NULL,
-    workspace_root TEXT NOT NULL)"""
+    workspace_root TEXT NOT NULL,
+    onboarded_at REAL)"""
 SESSIONS = """CREATE TABLE sessions (
     token_hash TEXT PRIMARY KEY,
     profile_id TEXT NOT NULL REFERENCES profiles(id),
@@ -83,7 +84,7 @@ class IdentityStore:
             self.db.execute('PRAGMA journal_mode=WAL')
             self.db.execute('PRAGMA synchronous=FULL')
             version = self.db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1, SCHEMA_VERSION):
+            if version not in (0, 1, 2, SCHEMA_VERSION):
                 raise IdentityError('Unsupported identity schema version', 503)
             if version != SCHEMA_VERSION:
                 # The v1 rebuild drops the table sessions reference; FK enforcement can
@@ -93,8 +94,10 @@ class IdentityStore:
                     if version == 0:
                         self.db.execute(PROFILES)
                         self.db.execute(SESSIONS)
-                    else:
+                    elif version == 1:
                         self._migrate_v1()
+                    else:  # v2 -> v3 only adds the first-run setup marker; NULL means not done yet.
+                        self.db.execute('ALTER TABLE profiles ADD COLUMN onboarded_at REAL')
                     if self.db.execute('PRAGMA foreign_key_check').fetchall():
                         raise IdentityError('Identity database integrity check failed', 503)
                     self.db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
@@ -107,7 +110,8 @@ class IdentityStore:
 
     def _migrate_v1(self):
         self.db.execute(PROFILES.replace('CREATE TABLE profiles', 'CREATE TABLE profiles_v2'))
-        self.db.execute('INSERT INTO profiles_v2 SELECT id,slug,password_hash,created_at,'
+        self.db.execute('INSERT INTO profiles_v2 (id,username,password_hash,created_at,notebook_root,'
+                        'application_root,workspace_root) SELECT id,slug,password_hash,created_at,'
                         'notebook_root,application_root,workspace_root FROM profiles')
         self.db.execute('DROP TABLE profiles')
         self.db.execute('ALTER TABLE profiles_v2 RENAME TO profiles')
@@ -135,7 +139,8 @@ class IdentityStore:
                 raise IdentityError('That username is taken', 409)
             first = self.db.execute('SELECT 1 FROM profiles LIMIT 1').fetchone() is None
             notebook_root, application_root, workspace_root = roots(profile_id, first)
-            self.db.execute('INSERT INTO profiles VALUES (?,?,?,?,?,?,?)', (
+            self.db.execute('INSERT INTO profiles (id,username,password_hash,created_at,notebook_root,'
+                            'application_root,workspace_root) VALUES (?,?,?,?,?,?,?)', (
                 profile_id, username, password_hash, time.time(),
                 str(notebook_root), str(application_root), str(workspace_root)))
         return self.profile(profile_id)
@@ -179,6 +184,12 @@ class IdentityStore:
                     self.db.execute('UPDATE sessions SET last_seen=?,expires_at=? WHERE token_hash=?',
                                     (now, now + SESSION_SECONDS, digest))
             return self.profile(row['profile_id'])
+
+    def mark_onboarded(self, profile_id):
+        """First-run setup is done (finished or skipped); later calls keep the first time."""
+        with self.mutex, self.db:
+            self.db.execute('UPDATE profiles SET onboarded_at=? WHERE id=? AND onboarded_at IS NULL',
+                            (time.time(), profile_id))
 
     def delete_session(self, token):
         if not token:

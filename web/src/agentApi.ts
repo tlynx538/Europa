@@ -38,6 +38,23 @@ export const demoLabel = 'Practice assistant (not a live model)'
 export const providerLabel = (status: AgentStatus) => status.provider === 'demo' ? demoLabel : [status.provider, status.model].filter(Boolean).join(' · ')
 
 export const agentStatus = () => request<AgentStatus>('/agent/status')
+
+// ---------------------------------------------------------------- Assistant settings (per account)
+export type AssistantProvider = 'off' | 'demo' | 'openrouter' | 'openai'
+export type AssistantField = 'provider' | 'model' | 'base_url' | 'api_key'
+/** Saved choices (the key only as `has_key`), fields the environment decides, and what is running. */
+export interface AssistantSettings {
+  provider: AssistantProvider; model: string; base_url: string; has_key: boolean; locked: AssistantField[]
+  enabled: boolean; reason: string | null; active: { provider: string; model: string } | null
+}
+/** `api_key`: null keeps the saved key, '' removes it. */
+export interface AssistantSettingsBody { provider: AssistantProvider; model: string; base_url: string; api_key: string | null }
+/** Dispatched on `window` after the Assistant settings change; status readers re-fetch. */
+export const ASSISTANT_CHANGED = 'europa:assistant-changed'
+export const assistantSettings = () => request<AssistantSettings>('/agent/settings')
+// Saving restarts the Assistant, which may wait for work in progress to stop.
+export const saveAssistantSettings = (body: AssistantSettingsBody) =>
+  request<AssistantSettings>('/agent/settings', { ...json('PUT', body), timeout: 60_000 })
 export const homeConversation = () => request<RecordData<{ title: string }>>('/agent/home/conversation')
 export const conversationRuns = async (conversation: string) =>
   (await request<{ items: RunView[] }>(`/agent/runs?conversation_id=${encodeURIComponent(conversation)}`)).items

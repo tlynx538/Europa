@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { all, type Message, type RecordData } from './applicationApi'
-import { activeRunStates, agentStatus, cancelRun, terminalRunStates, homeConversation, newHomeConversation, pendingAgent, postHomeMessage, providerLabel, retryAgent, scopes, startRun, unknownOutcome, type AgentStatus, type RunView } from './agentApi'
+import { activeRunStates, cancelRun, terminalRunStates, homeConversation, newHomeConversation, pendingAgent, postHomeMessage, providerLabel, retryAgent, scopes, startRun, unknownOutcome, type AgentStatus, type RunView } from './agentApi'
 import { AgentText } from './AgentText'
+import { useAgentStatus } from './AssistantSettings'
 import { ApprovalCard, toolLabel, useAgentRuns } from './AgentRun'
 import type { Navigate } from './Navigation'
 import { consumeKickoffFocus, requestKickoffFocus } from './kickoffFocus'
@@ -15,12 +16,7 @@ const FILES_CHANGING_TOOLS = ['create_project_notebook', 'stop_runtime']
 const SUGGESTIONS = ['What notebooks do I have?', 'What is running right now?', 'Start a new project']
 
 export function HomeCoordinator({ navigate }: { navigate: Navigate }) {
-  const [status, setStatus] = useState<AgentStatus | null>(null)
-  useEffect(() => {
-    let alive = true
-    agentStatus().then(value => { if (alive) setStatus(value) }).catch(() => { /* unavailable: render nothing */ })
-    return () => { alive = false }
-  }, [])
+  const status = useAgentStatus()  // Re-read when Assistant settings change: the launcher comes and goes without a reload.
   if (status?.enabled !== true) return null
   return <AssistantLauncher status={status} navigate={navigate} />
 }

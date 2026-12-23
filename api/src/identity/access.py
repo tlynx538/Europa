@@ -27,6 +27,7 @@ class ProfileBundle:
     mutation: WorkspaceMutation | None
     environments: KernelEnvironmentManager | None
     agent: Any = None
+    agent_reason: str | None = None  # Why `agent` is None, as `/api/agent/status` reports it.
     service: NotebookService | None = None
     installer: PackageInstaller | None = None
 
@@ -39,6 +40,7 @@ def default_bundle(app, profile_id=''):
                          mutation=getattr(state, 'workspace_mutation', None),
                          environments=getattr(state, 'kernel_environments', None),
                          agent=getattr(state, 'agent_runtime', None),
+                         agent_reason=getattr(state, 'agent_disabled_reason', None),
                          service=getattr(state, 'notebook_service', None),
                          installer=getattr(state, 'package_installer', None))
 
@@ -79,7 +81,7 @@ class ProfileBundles:
             try:
                 if built.installer:
                     await asyncio.to_thread(built.installer.recover)
-                built.agent = await self.start_agent(built)
+                built.agent, built.agent_reason = await self.start_agent(built)
             except BaseException:
                 await self._close(built)
                 raise
