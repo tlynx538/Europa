@@ -13,8 +13,8 @@ import { AgentText, roleName } from './AgentText'
 import { NotebookThread, RunWorkLog, ThreadMessageBody, WorkingLine, type ThreadItem } from './NotebookThread'
 import type { Output } from './Output'
 import { consumeKickoffFocus, editingCell, kickoffFocusPending, openQuestion } from './kickoffFocus'
+import { profileKey } from './profileStorage'
 
-const askKey = 'europa.agent.ask'
 const CELL_CHANGES = ['insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell']
 
 /** Saves a file (such as a dataset) into the notebook's own folder. Never replaces an existing file.
@@ -197,7 +197,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     agentStatus().then(status => { if (alive) setAgentEnabled(status.enabled === true) }).catch(() => { /* unavailable: agents stay disabled */ })
     return () => { alive = false }
   }, [])
-  const [askCoordinator, setAskCoordinator] = useState(() => localStorage.getItem(askKey) !== '0')
+  const [askCoordinator, setAskCoordinator] = useState(() => localStorage.getItem(profileKey('agent.ask')) !== '0')
   const [runUnknown, setRunUnknown] = useState(false), [runError, setRunError] = useState(''), [runBusy, setRunBusy] = useState(false)
   const conversationId = conversation?.id
   const currentConversation = useRef(conversationId); currentConversation.current = conversationId
@@ -414,7 +414,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
       {conversation && agentEnabled && (runError || runsError) && <p role="alert" className="agent-error agent-stream-alert">{runError || runsError}</p>}
       {conversation && working && <WorkingLine />}
       {conversation && <ConversationComposer key={`${notebookId}.${conversation.id}`} stop={activeRun ? { busy: stoppingAgent, onStop: stopActive } : null}
-        tools={agentEnabled && <label className="agent-ask" title="Send your message to the Coordinator as well"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(askKey, event.target.checked ? '1' : '0') }} />Ask Coordinator</label>} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
+        tools={agentEnabled && <label className="agent-ask" title="Send your message to the Coordinator as well"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(profileKey('agent.ask'), event.target.checked ? '1' : '0') }} />Ask Coordinator</label>} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
 
   }
   return <div className="workspace">{renderNotebook && <NotebookThread items={threadItems} runs={runs} activity={working} turns={turns} onCancel={stopActive}>{renderNotebook(canvas)}</NotebookThread>}{contextNotice && <HeaderSlot><small className="context-note">{contextNotice}</small></HeaderSlot>}<SidePanel side="left"><h2>Roadmap</h2>

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { profileKey } from './profileStorage'
 
 const Panels = createContext<{ left: boolean; right: boolean; setLeft: (v: boolean) => void; setRight: (v: boolean) => void; mobile: boolean; settingsOpen: boolean; openSettings: () => void; closeSettings: () => void }>({ left: false, right: false, setLeft: () => {}, setRight: () => {}, mobile: false, settingsOpen: false, openSettings: () => {}, closeSettings: () => {} })
 export const usePanels = () => useContext(Panels)
@@ -13,7 +14,7 @@ export function StatusSlot({ children }: { children: ReactNode }) {
   const target = useContext(StatusTarget)
   return target ? createPortal(children, target) : null
 }
-const storedWidth = (side: string, fallback: number) => Math.max(220, Math.min(480, Number(localStorage.getItem(`europa.width.${side}`)) || fallback))
+const storedWidth = (side: string, fallback: number) => Math.max(220, Math.min(480, Number(localStorage.getItem(profileKey(`width.${side}`))) || fallback))
 
 export function CommentIndicator({ cell, count }: { cell: string; count: number }) {
   return <a href="#discussion" onClick={event => {
@@ -38,7 +39,7 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => { observer.disconnect(); document.documentElement.style.removeProperty('--appbar-height'); document.documentElement.style.removeProperty('--status-height') }
   }, [])
   const [mobile, setMobile] = useState(() => matchMedia('(max-width: 1100px)').matches)
-  const [left, setLeft] = useState(() => !mobile && localStorage.getItem('europa.panel.left') === 'true')
+  const [left, setLeft] = useState(() => !mobile && localStorage.getItem(profileKey('panel.left')) === 'true')
   const right = false
   const setRight = (value: boolean) => { if (value) document.querySelector<HTMLTextAreaElement>('.message-composer textarea')?.focus() }
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -47,14 +48,14 @@ export function Layout({ children }: { children: ReactNode }) {
   const [leftWidth, setLeftWidth] = useState(() => storedWidth('left', 270))
   useEffect(() => {
     const query = matchMedia('(max-width: 1100px)')
-    const change = () => { setMobile(query.matches); setLeft(!query.matches && localStorage.getItem('europa.panel.left') === 'true') }
+    const change = () => { setMobile(query.matches); setLeft(!query.matches && localStorage.getItem(profileKey('panel.left')) === 'true') }
     query.addEventListener('change', change); return () => query.removeEventListener('change', change)
   }, [])
-  useEffect(() => { if (!mobile) localStorage.setItem('europa.panel.left', String(left)) }, [left, mobile])
+  useEffect(() => { if (!mobile) localStorage.setItem(profileKey('panel.left'), String(left)) }, [left, mobile])
   const resize = (side: 'left' | 'right', value: number) => {
     const width = Math.max(220, Math.min(480, value))
     if (side === 'left') setLeftWidth(width)
-    localStorage.setItem(`europa.width.${side}`, String(width))
+    localStorage.setItem(profileKey(`width.${side}`), String(width))
   }
   const handle = (side: 'left' | 'right', value: number) => <div className={`splitter splitter-${side}`} role="separator" aria-label={`Resize ${side} sidebar`} aria-orientation="vertical" aria-valuenow={value} aria-valuemin={220} aria-valuemax={480} tabIndex={0}
     onKeyDown={e => { if (['ArrowLeft', 'ArrowRight'].includes(e.key)) { e.preventDefault(); resize(side, value + (e.key === 'ArrowRight' ? 20 : -20) * (side === 'left' ? 1 : -1)) } }}

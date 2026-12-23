@@ -3,6 +3,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from identity.access import bundle
 from workspace.browser import WorkspaceBrowser
 from workspace.mutation import WorkspaceMutation
 
@@ -21,15 +22,16 @@ class SaveBody(CreateBody):
 
 
 def open_notebook(request, body, create):
-    store = request.app.state.notebook_store
+    own = bundle(request)
+    store = own.notebooks
     notebook = store.associate(body.path, body.operation_id, create=create)
     location = store.location(notebook)
     if location.get('project_id'):
-        project = request.app.state.workspace.project(location['project_path'])
+        project = own.workspace.project(location['project_path'])
         if project['id'] != location['project_id']:
             from workspace.browser import WorkspaceError
             raise WorkspaceError(409, 'Project binding changed')
-    request.app.state.application_store.bind_physical_notebook(notebook, location)
+    own.application.bind_physical_notebook(notebook, location)
     return {'notebook_id': notebook, **location}
 
 
@@ -53,7 +55,8 @@ async def upload_notebook_file(request: Request, notebook: str, name: str):
     declared = request.headers.get('content-length')
     if declared is not None and (not declared.isdigit() or int(declared) > UPLOAD_LIMIT):
         raise WorkspaceError(413, 'File is larger than 512 MiB')
-    location = await run_in_threadpool(request.app.state.notebook_store.location, notebook)
+    own = bundle(request)
+    location = await run_in_threadpool(own.notebooks.location, notebook)
     if not location or not location.get('path'):
         raise WorkspaceError(404, 'Notebook has no workspace folder')
     directory = location['path'].rpartition('/')[0]
@@ -63,37 +66,38 @@ async def upload_notebook_file(request: Request, notebook: str, name: str):
         if size > UPLOAD_LIMIT:
             raise WorkspaceError(413, 'File is larger than 512 MiB')
         body.append(chunk)
-    return await run_in_threadpool(request.app.state.workspace.create_file, directory, name, body)
+    return await run_in_threadpool(own.workspace.create_file, directory, name, body)
 
 
 @router.get('/workspace/notebooks/{notebook}/location')
 async def notebook_location(request: Request, notebook: str):
-    return await run_in_threadpool(request.app.state.notebook_store.location, notebook)
+    return await run_in_threadpool(bundle(request).notebooks.location, notebook)
 
 
 def mutation(request: Request) -> WorkspaceMutation:
-    if not hasattr(request.app.state, 'workspace_mutation'):
+    value = bundle(request).mutation
+    if value is None:
         from workspace.browser import WorkspaceError
         raise WorkspaceError(503, 'Workspace write journal unavailable')
-    return request.app.state.workspace_mutation
+    return value
 
 
 @router.get('/workspace')
 async def list_workspace(request: Request, path: str = '', cursor: str | None = None,
                          limit: int = Query(100, ge=1, le=100)):
-    browser: WorkspaceBrowser = request.app.state.workspace
+    browser: WorkspaceBrowser = bundle(request).workspace
     return await run_in_threadpool(browser.list, path, cursor, limit)
 
 
 @router.get('/workspace/text')
 async def read_workspace_text(request: Request, path: str):
-    browser: WorkspaceBrowser = request.app.state.workspace
+    browser: WorkspaceBrowser = bundle(request).workspace
     return await run_in_threadpool(browser.read_text, path)
 
 
 @router.get('/workspace/project')
 async def inspect_workspace_project(request: Request, path: str):
-    browser: WorkspaceBrowser = request.app.state.workspace
+    browser: WorkspaceBrowser = bundle(request).workspace
     return await run_in_threadpool(browser.project, path)
 
 

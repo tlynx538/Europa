@@ -5,6 +5,8 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
+from identity.access import bundle
+
 router = APIRouter(prefix='/notebooks')
 
 
@@ -51,7 +53,7 @@ class Execute(Revision):
     timeout: float = Field(default=30, gt=0, le=300)
 
 
-def store(request): return request.app.state.notebook_store
+def store(request): return bundle(request).notebooks
 
 
 @router.post('', status_code=201)
@@ -60,7 +62,7 @@ async def create(request: Request, body: Create):
     notebook_id = document['metadata']['europa']['notebook_id']
     from application.store import ApplicationError
     try:
-        await asyncio.to_thread(request.app.state.application_store.ensure_notebook_conversation, notebook_id)
+        await asyncio.to_thread(bundle(request).application.ensure_notebook_conversation, notebook_id)
     except ApplicationError as exc:
         if exc.status_code != 503: raise
         raise HTTPException(status_code=503, detail={
@@ -76,7 +78,7 @@ async def listing(request: Request):
 
 @router.get('/recent')
 async def recent(request: Request, limit: Annotated[int, Query(ge=1, le=20)] = 20):
-    return {'items': await asyncio.to_thread(request.app.state.application_store.recent_notebooks, limit=limit)}
+    return {'items': await asyncio.to_thread(bundle(request).application.recent_notebooks, limit=limit)}
 
 
 @router.get('/{notebook}')
@@ -86,7 +88,7 @@ async def opened(notebook: str, request: Request):
 
 @router.post('/{notebook}/opened')
 async def record_open(notebook: str, request: Request):
-    return await asyncio.to_thread(request.app.state.application_store.record_notebook_open, notebook)
+    return await asyncio.to_thread(bundle(request).application.record_notebook_open, notebook)
 
 
 @router.put('/{notebook}')
@@ -145,7 +147,7 @@ async def clear(notebook: str, cell: str, request: Request, body: Revision):
 
 @router.post('/{notebook}/cells/{cell}/execute', status_code=202)
 async def execute(notebook: str, cell: str, request: Request, body: Execute):
-    return await request.app.state.notebook_service.submit(notebook, cell, body.revision,
+    return await bundle(request).service.submit(notebook, cell, body.revision,
                                                          kernel_id=body.kernel_id, timeout=body.timeout)
 
 
@@ -164,7 +166,7 @@ async def get_execution(notebook: str, execution: str, request: Request):
 
 @router.post('/{notebook}/executions/{execution}/interrupt', status_code=204)
 async def interrupt_execution(notebook: str, execution: str, request: Request):
-    await request.app.state.notebook_service.interrupt(notebook, execution)
+    await bundle(request).service.interrupt(notebook, execution)
     return Response(status_code=204)
 
 

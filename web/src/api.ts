@@ -3,6 +3,8 @@ export class ApiError extends Error {
 }
 
 type RequestOptions = RequestInit & { timeout?: number }
+/** Window event: a request found no valid session. The app returns to the sign-in view. */
+export const SIGN_IN_REQUIRED = 'europa:sign-in-required'
 
 export async function request<T>(path: string, init?: RequestOptions): Promise<T> {
   const timeout = init?.timeout ?? 15_000
@@ -24,6 +26,8 @@ export async function request<T>(path: string, init?: RequestOptions): Promise<T
       message = typeof detail === 'string' ? detail : typeof (detail as { message?: unknown })?.message === 'string' ? (detail as { message: string }).message : message
       if (response.status === 503 && path === '/notebooks' && rest.method === 'POST' && typeof (detail as { notebook_id?: unknown })?.notebook_id === 'string' && /^[a-f0-9]{32}$/.test((detail as { notebook_id: string }).notebook_id) && (detail as { recovery?: unknown }).recovery === `/api/notebooks/${(detail as { notebook_id: string }).notebook_id}/conversation`) recoveryNotebookId = (detail as { notebook_id: string }).notebook_id
     } catch { /* preserve status */ }
+    // Sign-in endpoints answer 401 for a wrong password; that must not loop back here.
+    if (response.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event(SIGN_IN_REQUIRED))
     throw new ApiError(response.status, message, recoveryNotebookId, detail)
   }
   if (response.status === 204) return undefined as T

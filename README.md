@@ -4,7 +4,7 @@ Europa is a single-owner notebook workspace built with FastAPI, React, and
 Jupyter Kernel Gateway. It combines persistent Jupyter notebooks with projects,
 roadmaps, conversations, comments, execution history, and managed Python runtimes.
 
-Europa is intended for trusted local use. It has no end-user authentication and
+Europa is intended for trusted local use. It uses local profile passwords and
 must remain bound to loopback.
 
 ## What Europa provides
@@ -115,7 +115,14 @@ With `EUROPA_GATEWAY_URL` unset, Europa starts and manages an authenticated loca
 Gateway automatically. Stop the server with **Ctrl+C** so owned kernels and local
 runtimes can be cleaned up normally.
 
-Do not bind Europa to a public or LAN address. It has no end-user authentication.
+Do not bind Europa to a public or LAN address. It uses local profile passwords and
+must remain bound to loopback.
+
+The first visit shows **Create your Europa account**. That first profile keeps
+the configured notebook, application and workspace roots. A signed-in person can
+add another profile (**New account…** in the Home header); each later profile
+gets its own files, notebooks, projects and conversations under
+`EUROPA_APPLICATION_ROOT/people/<id>/`.
 
 ## Try a notebook
 
@@ -194,7 +201,8 @@ Important environment variables include:
 |---|---|
 | `EUROPA_NOTEBOOK_ROOT` | Private notebook and receipt storage |
 | `EUROPA_WORKSPACE_ROOT` | Pinned physical file-browser root; defaults to launch directory |
-| `EUROPA_APPLICATION_ROOT` | Private SQLite application storage |
+| `EUROPA_APPLICATION_ROOT` | Private SQLite application storage (also `identity.sqlite3` and later profiles' `people/`) |
+| `EUROPA_REQUIRE_IDENTITY` | `1` (default) requires a signed-in profile for `/api/`; `0` turns profiles off (tests and browser suites) |
 | `EUROPA_RUNTIME_PROVIDER` | Runtime provider (`local` by default, optional `containerd`) |
 | `EUROPA_RUNTIME_REGISTRY` | Durable containerd ownership registry |
 | `EUROPA_GATEWAY_URL` | Optional externally managed loopback Gateway URL |

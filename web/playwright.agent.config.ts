@@ -24,7 +24,7 @@ export default defineConfig({
     // SIGTERM (not Playwright's default SIGKILL) lets uvicorn run lifespan shutdown, which stops the
     // local Gateway it started in its own process group; a SIGKILL would orphan that Gateway.
     gracefulShutdown: { signal: 'SIGTERM', timeout: 15000 },
-    env: { EUROPA_WORKSPACE_ROOT: workspace, EUROPA_NOTEBOOK_ROOT: join(root, 'notebooks'), EUROPA_APPLICATION_ROOT: join(root, 'application'),
+    env: { EUROPA_WORKSPACE_ROOT: workspace, EUROPA_NOTEBOOK_ROOT: join(root, 'notebooks'), EUROPA_APPLICATION_ROOT: join(root, 'application'), EUROPA_REQUIRE_IDENTITY: '0',
       EUROPA_RUNTIME_REGISTRY: join(root, 'runtime.sqlite3'), EUROPA_RUNTIME_PROVIDER: 'local', EUROPA_GATEWAY_URL: '', EUROPA_GATEWAY_TOKEN: '',
       EUROPA_AGENT_PROVIDER: 'demo', EUROPA_AGENT_MODEL: '', EUROPA_AGENT_BASE_URL: '', EUROPA_AGENT_API_KEY: '', OPENAI_API_KEY: '', OPENROUTER_API_KEY: '' },
   },
