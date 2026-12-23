@@ -193,8 +193,8 @@ function RunDetails({ run, onChanged, onRevealCell, guard, quiet = false, workLo
     const awaiting = run.approvals.some(approval => approval.state === 'pending')
     return <div data-run={run.id}>
       {awaiting && run.approvals.filter(approval => approval.state === 'pending').map(approval => <ApprovalCard key={approval.id} approval={approval} onDecided={onChanged} guard={guard} />)}
-      {workLog ? workLog(run) : !!run.tool_calls.length && <details className="agent-worked"><summary>Worked on</summary>
-        <ul className="agent-calls">{run.tool_calls.map(call => <li key={call.id}><span>{toolLabels[call.name] ?? call.name}</span>{call.summary && <p>{call.summary}</p>}</li>)}</ul>
+      {workLog ? workLog(run) : !!run.tool_calls.length && <details className="agent-worked"><summary>Worked on · {run.tool_calls.length} {run.tool_calls.length === 1 ? 'step' : 'steps'}</summary>
+        <ul className="agent-calls">{run.tool_calls.map(call => <li key={call.id} data-state={call.state}><span>{toolLabels[call.name] ?? call.name}</span>{call.summary && <p className="tool-detail" title={call.summary}>{call.summary}</p>}</li>)}</ul>
       </details>}
       {run.state === 'failed' && run.error && <p role="alert" className="agent-error">{run.error}</p>}
     </div>

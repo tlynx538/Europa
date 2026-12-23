@@ -55,7 +55,7 @@ it('marks Coordinator questions with a Needs your input badge, keeps user render
   expect(question.dataset.author).toBe('coordinator')
   expect(question.dataset.needsInput).toBe('true')
   expect(question.querySelector('.needs-input-badge')).toBeNull()
-  expect(question.querySelector('strong')?.textContent).toBe('coordinator')
+  expect(question.querySelector('strong')?.textContent).toBe('Coordinator')
   const rendered = question.querySelector('.message-markdown')
   expect(rendered?.querySelectorAll('li')).toHaveLength(3)
   expect(rendered?.textContent).toContain('Before we start on the Markov chain, a few questions:')
@@ -67,7 +67,7 @@ it('marks Coordinator questions with a Needs your input badge, keeps user render
   expect(screen.getByText('Ask the owner')).toBeTruthy()
   // Owner messages keep the existing plain text marker and no badge.
   const mine = document.getElementById('message-mine')!
-  expect(mine.querySelector('strong')?.textContent).toBe('user · Needs input')
+  expect(mine.querySelector('strong')?.textContent).toBe('You · Needs input')
   expect(mine.querySelector('.needs-input-badge')).toBeNull()
   expect(document.getElementById('message-origin')!.querySelector('.needs-input-badge')).toBeNull()
 })

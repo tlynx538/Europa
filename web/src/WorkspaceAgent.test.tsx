@@ -72,8 +72,7 @@ it('posts the message first, then starts a run with exactly conversation, messag
   view()
   const toggle = await screen.findByRole('checkbox', { name: 'Ask Coordinator' }) as HTMLInputElement
   expect(toggle.checked).toBe(true)
-  expect(toggle.closest('.composer-shell')).toBeTruthy()
-  expect(toggle.compareDocumentPosition(document.querySelector('.message-composer')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(toggle.closest('.message-composer .composer-footer')).toBeTruthy()
   await sendMessage('Plan how to understand this Markov chain.')
   await waitFor(() => expect(posts(calls, '/api/agent/runs')).toHaveLength(1))
   const message = posts(calls, '/api/conversations/canonical/messages')

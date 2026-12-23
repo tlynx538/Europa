@@ -180,3 +180,13 @@ Evidence: notebook `732312cccf024103a1e8fc765fd01aa9` (`online-retail-ii-analysi
 Tests: `tests/test_notebook_workflow.py` (request_upload in the run view, a revision that omits a completed task and depends on it, the compact error text, append-only inserts). Frontend: `KickoffWorkspace.test.tsx` (box only for a `request_upload` question, collapse after upload), `NotebookThread.test.tsx` (report status line and closed `<pre>` output), `CodingAgent.test.tsx` updated.
 
 Checks: `.venv/bin/python -m pytest -q`: 504 passed, 112 skipped (local Gateway opt-in and containerd only). Node 24.22: `npm test` 150 passed, `npm run build` passes. Not validated: no browser suite and no live model run; whether a live model sets `request_upload` and writes id-free bullets is untested.
+
+## Notebook look and motion (2026-12-23)
+
+The design tokens (warm neutrals, one clay accent, type, radii, motion) live in `web/src/style.css` `:root` and the dark selectors; the other stylesheets use only those variables.
+
+- Messages show a display name (`coordinator` → Coordinator, `coding_agent` → Coding Agent, `system/tool` → Europa, `user` → You; `roleName` in `AgentText.tsx`). Agent replies are unboxed Markdown with GitHub tables (`remark-gfm`); owner messages are right-aligned bubbles. "Reply" appears on hover or keyboard focus. A Coordinator question carries a "Needs your input" marker.
+- One "Worked on · n steps" disclosure per turn: runs anchored at the same message, and their child runs, share the first run's log (`NotebookThread` `turns`). A rejection the run recovered from is muted; a multi-line reason stays on one line until opened, then shows its line breaks.
+- Cells: the execution count is a muted `[n]` label; the move/actions toolbar appears on hover, selection or focus; expression prompts (`Out [n]:`) are screen-reader only. HTML outputs get hairline tables with a sticky header, sized from the row count, in the page's light or dark scheme.
+- The composer holds Attach selected cell (icon), the Ask Coordinator toggle and Options; Send/Stop is a round button. "Latest" is a round arrow button in the band above the composer.
+- Roadmap: objective, "x of y tasks", percent and a thin bar; tasks as a timeline with status glyphs. The ⋯ ("Task details") disclosure or a title click opens criteria and Reopen / Edit / Move up / Remove. Assign to Coding Agent shows only when the task can be assigned; the reason it cannot is inside the details.

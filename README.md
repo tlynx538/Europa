@@ -235,7 +235,7 @@ upgrading existing data. See [Home Coordinator](docs/phase4b-home-coordinator.md
 
 ## Notebook Coordinator (Phase 4C)
 
-With agents enabled, an "Ask Coordinator" checkbox appears above the message composer in an
+With agents enabled, an "Ask Coordinator" toggle appears in the message composer's footer in an
 open notebook. Owner messages then also start a Notebook Coordinator run in the notebook's
 existing conversation. It reads this notebook, its project and its roadmap, discusses them,
 and can propose or revise the notebook's roadmap. Nothing is saved without an approval bound

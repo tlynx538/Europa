@@ -1,44 +1,23 @@
-/* Home Coordinator and agent run panels. Additive; uses only existing theme variables. */
-.home-coordinator { margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
+/* Home Coordinator, agent runs, work logs and approval cards. Uses only the tokens in style.css. */
+.home-coordinator { margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .home-coordinator > summary { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px; cursor: pointer; font-size: 14px; }
 .home-coordinator[open] > summary { border-bottom: 1px solid var(--line); }
-.home-coordinator-title { font-weight: 500; }
+.home-coordinator-title { font-weight: 550; }
 .home-provider { color: var(--muted); font-size: 12px; }
 .home-thread { max-height: 46vh; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; background: var(--canvas); }
 .home-empty { margin: 0; color: var(--muted); font-size: 13px; }
 .home-turn { display: flex; flex-direction: column; gap: 6px; }
-.home-message { max-width: 78ch; padding: 8px 11px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
-.home-message[data-author="user"] { align-self: flex-end; background: var(--tint); }
-.home-message h4 { margin: 0 0 3px; font-size: 11px; font-weight: 500; color: var(--muted); }
+.home-message { max-width: 78ch; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
+.home-message[data-author="user"] { align-self: flex-end; border-color: transparent; background: var(--subtle); }
+.home-message h4 { margin: 0 0 3px; font-size: 11px; font-weight: 550; color: var(--muted); }
 .home-message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.home-message .message-markdown { font-size: 13px; }
 .home-message .message-markdown p { white-space: normal; margin: 6px 0; }
-.home-message button { margin-top: 7px; border: 1px solid var(--accent); color: var(--accent); background: var(--surface); }
+.home-message button { margin-top: 7px; border-color: var(--accent); color: var(--accent); background: var(--surface); }
 .home-composer { display: flex; gap: 8px; align-items: flex-end; padding: 10px 14px; border-top: 1px solid var(--line); }
-.home-composer textarea { flex: 1; min-width: 0; resize: vertical; min-height: 38px; max-height: 30vh; padding: 7px 9px; border: 1px solid var(--line); border-radius: 3px; font: inherit; font-size: 13px; background: var(--surface); }
+.home-composer textarea { flex: 1; min-width: 0; resize: vertical; min-height: 38px; max-height: 30vh; padding: 7px 9px; font-size: 13px; }
 .home-composer-buttons { display: flex; gap: 6px; }
 .home-coordinator > .agent-warning, .home-coordinator > .agent-error { margin: 8px 14px 0; }
-
-.agent-run { border: 1px solid var(--line); border-radius: 4px; background: var(--surface); font-size: 12px; }
-.agent-run > summary { padding: 6px 10px; cursor: pointer; color: var(--muted); }
-.agent-run[open] > summary { border-bottom: 1px solid var(--line); }
-.agent-run.state-failed > summary, .agent-run.state-interrupted > summary { color: var(--error); }
-.agent-run.state-waiting_for_approval > summary { color: var(--warning); }
-.agent-run > :not(summary) { margin: 8px 10px; }
-.agent-calls { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.agent-calls small { color: var(--muted); }
-.agent-calls li[data-state="failed"] small, .agent-calls li[data-state="uncertain"] small { color: var(--error); }
-.agent-calls p { margin: 2px 0 0; color: var(--muted); overflow-wrap: anywhere; }
-.agent-approval { border: 1px solid var(--warning); border-radius: 4px; padding: 10px 12px; background: var(--surface); }
-.agent-approval h3 { margin: 0 0 4px; font-size: 13px; font-weight: 500; }
-.agent-purpose { margin: 0 0 6px; color: var(--muted); overflow-wrap: anywhere; }
-.agent-actions { margin: 0 0 6px; padding-left: 18px; overflow-wrap: anywhere; }
-.agent-expiry, .agent-decided { margin: 0 0 8px; color: var(--muted); }
-.agent-buttons { display: flex; gap: 6px; }
-.agent-approve { border: 1px solid var(--accent); background: var(--accent); color: var(--surface); }
-.agent-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.agent-stop small { color: var(--muted); }
-.agent-warning { color: var(--warning); margin: 6px 0; font-size: 12px; }
-.agent-error { color: var(--error); margin: 6px 0; font-size: 12px; overflow-wrap: anywhere; }
 
 @container dashboard (max-width: 480px) {
   .home-composer { flex-direction: column; align-items: stretch; }
@@ -46,55 +25,160 @@
   .home-message { max-width: 100%; }
 }
 
-/* Phase 4C: roadmap previews and notebook-stream run panels. */
-.agent-approval, .agent-run { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
-.agent-plan { margin: 0 0 8px; }
-.agent-objective { margin: 0 0 6px; }
-.agent-plan-tasks { margin: 0 0 6px; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
-.agent-task-after, .agent-plan-tasks small { color: var(--muted); }
-.agent-criteria { margin: 2px 0 0; padding-left: 16px; color: var(--muted); }
-.agent-binding { margin: 0 0 6px; color: var(--muted); }
-.agent-buttons { flex-wrap: wrap; }
-.agent-reveal { margin-top: 3px; }
-.agent-stream { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
-/* The composer shell floats over the scrolling stream: its additions need an opaque surface. */
-/* Anchored to the notebook column (the scroll column is not positioned): just above the composer. */
-.europa-thread-jump { position: absolute; bottom: calc(var(--composer-reserve, 0px) + 8px); left: 50%; transform: translateX(-50%); display: block; margin: 0; padding: 3px 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; cursor: pointer; z-index: 4; }
-.europa-thread-jump:disabled { display: none; }
-.thread-message-body { font-size: 15px; line-height: 1.55; }
-.agent-activity { margin: 0 8px 6px; color: var(--muted); font-size: 14px; }
-.agent-activity::after { content: '…'; }
-.agent-worked { margin: 4px 0 8px; color: var(--muted); font-size: 13px; }
-.agent-worked > summary { cursor: pointer; }
-.agent-note { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; font-size: 14px; }
-.agent-note textarea, .agent-note input { width: 100%; min-height: 2.5rem; font: inherit; }
-.message[data-needs-input="true"] { font-size: 15px; line-height: 1.45; }
-.agent-ask { display: flex; align-items: center; gap: 6px; width: fit-content; margin: 0 0 6px 8px; padding: 3px 10px 3px 6px;
-  font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
-.agent-stream-alert { margin: 0 8px 6px; padding: 6px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 4px; }
-/* Phase 4D: a Coordinator message that asks the owner questions. */
-.needs-input-badge { margin-right: auto; padding: 1px 8px; border: 1px solid var(--warning); border-radius: 10px; color: var(--warning);
-  background: var(--surface); font-size: 11px; font-weight: 600; }
-/* Phase 4D Stage 2: cell previews and a clearly distinct blocked Approve. */
-.agent-code-label { margin: 6px 0 2px; font-size: 11px; color: var(--muted); }
-.agent-code { margin: 0 0 6px; padding: 6px 8px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
-  background: var(--canvas); border: 1px solid var(--line); border-radius: 4px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
-/* Overrides the global button:hover (tint background), which made the white label invisible. */
-.agent-approve:hover:not(:disabled) { background: var(--accent); color: var(--surface); border-color: var(--accent);
-  filter: brightness(1.12); box-shadow: 0 0 0 2px var(--tint); }
-.agent-approve:disabled { background: var(--canvas); color: var(--muted); border: 1px dashed var(--muted); cursor: not-allowed; opacity: 1; }
-.agent-blocked { align-self: center; font-size: 12px; font-weight: 600; color: var(--warning); }
-.agent-assign { margin-top: 4px; font-size: 12px; }
-.agent-assign:disabled { cursor: not-allowed; color: var(--muted); }
-/* Phase 4D Stage 3: live Coding Agent state on roadmap tasks. */
-.agent-task-status { display: block; margin: 3px 0; font-size: 12px; color: var(--muted); }
-.agent-task-status.waiting { color: var(--warning); font-weight: 600; }
-.agent-task-status.waiting button { margin-left: 6px; font-size: 12px; font-weight: 400; }
-.agent-task-status.blocked { color: var(--error); }
-.task-reopen { margin-top: 4px; font-size: 12px; }
+/* A full run panel (Home Coordinator). */
+.agent-run { max-width: 100%; min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); font-size: 12px; }
+.agent-run > summary { padding: 6px 10px; cursor: pointer; color: var(--muted); }
+.agent-run[open] > summary { border-bottom: 1px solid var(--line); }
+.agent-run.state-failed > summary, .agent-run.state-interrupted > summary { color: var(--error); }
+.agent-run.state-waiting_for_approval > summary { color: var(--warning); }
+.agent-run > :not(summary) { margin: 8px 10px; }
+.agent-run .agent-calls li { display: block; }
+.agent-calls small { color: var(--muted); }
+.agent-calls li[data-state="failed"] small, .agent-calls li[data-state="uncertain"] small { color: var(--error); }
+.agent-stop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.agent-stop small { color: var(--muted); }
+.agent-reveal { margin-top: 3px; padding: 2px 8px; font-size: 12px; }
+.agent-warning { color: var(--warning); margin: 6px 0; font-size: 12px; }
+.agent-error { color: var(--error); margin: 6px 0; font-size: 12px; overflow-wrap: anywhere; }
 
-/* Folded agent narration: one quiet line, open on request. */
-.agent-quiet { margin: 4px 0; color: var(--muted); font-size: 13px; }
-.agent-quiet > summary { cursor: pointer; width: fit-content; }
-.dataset-upload { margin: 8px 0 4px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; }
+/* The notebook stream: approvals, one work log per turn, quiet folds. */
+.agent-stream { display: flex; flex-direction: column; gap: 8px; max-width: var(--prose-width); margin: 8px 0 14px; }
+.agent-stream > div:empty { display: none; }
+
+.agent-worked, .agent-quiet { margin: 2px 0; color: var(--muted); font-size: 13px; }
+.agent-worked > summary, .agent-quiet > summary {
+  display: inline-flex; align-items: center; width: fit-content; padding: 3px 8px 3px 4px; border-radius: var(--radius-control);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.agent-worked > summary:hover, .agent-quiet > summary:hover, .agent-worked[open] > summary, .agent-quiet[open] > summary { background: var(--hover); color: var(--ink); }
+.agent-quiet > .message { margin-left: 18px; }
+.agent-calls { display: flex; flex-direction: column; gap: 1px; margin: 4px 0 6px; padding: 0 0 0 9px; list-style: none; border-left: 1px solid var(--line); margin-left: 9px; }
+.agent-calls > li {
+  display: grid; grid-template-columns: 16px auto minmax(0, 1fr); align-items: start; column-gap: 8px; padding: 3px 4px 3px 6px;
+  border-radius: var(--radius-control); font-size: 13px; line-height: 20px; animation: europa-enter var(--dur-enter) var(--ease-out);
+}
+.agent-calls > li:not(:has(> .tool-icon)) { grid-template-columns: auto minmax(0, 1fr); }
+.agent-calls > li > span { color: var(--ink); white-space: nowrap; }
+.tool-icon { width: 14px; height: 14px; margin-top: 3px; color: var(--muted); }
+.agent-calls > li[data-tone="active"] .tool-icon { color: var(--accent); }
+.agent-calls > li[data-tone="muted"] > span, .agent-calls > li[data-tone="muted"] .tool-icon { color: var(--faint); }
+.agent-calls > li[data-tone="error"] > span, .agent-calls > li[data-tone="error"] .tool-icon { color: var(--error); }
+.agent-calls > li[data-tone="active"] > span {
+  background: linear-gradient(90deg, var(--ink) 0 40%, var(--faint) 50%, var(--ink) 60% 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent; animation: europa-shimmer 2s linear infinite;
+}
+.tool-detail { min-width: 0; margin: 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+details.tool-detail { white-space: normal; }
+details.tool-detail > summary { list-style: none; cursor: pointer; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; white-space: pre-line; overflow-wrap: anywhere; }
+details.tool-detail > summary:hover { color: var(--ink); }
+details.tool-detail[open] { grid-column: 2 / -1; }
+details.tool-detail[open] > summary { display: block; margin-top: 2px; padding: 6px 8px; border-radius: var(--radius-control); background: var(--subtle); font: 12px/1.55 var(--font-mono); color: var(--ink); }
+.agent-calls > li[data-tone="muted"] .tool-detail { color: var(--faint); }
+
+/* The working line shimmers while a run is active; static under reduced motion. */
+.agent-activity {
+  width: fit-content; margin: 0 0 8px 6px; font-size: 13px; color: transparent;
+  background: linear-gradient(90deg, var(--muted) 0 40%, var(--ink) 50%, var(--muted) 60% 100%) 0 0 / 250% 100%;
+  -webkit-background-clip: text; background-clip: text; animation: europa-shimmer 2.2s linear infinite;
+}
+.agent-activity::after { content: '…'; }
+@media (prefers-reduced-motion: reduce) { .agent-activity, .agent-calls > li[data-tone="active"] > span { background: none; color: var(--muted); } }
+
+/* The Coding Agent's execution record: a small status chip with the observed output behind a disclosure. */
+.agent-record { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; font-size: 12px; }
+.agent-record-status {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 2px 9px 2px 8px; border-radius: 999px;
+  background: var(--subtle); color: var(--muted); font-size: 12px; line-height: 18px;
+}
+.agent-record-status::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+.agent-record-status[data-outcome="ok"]::before { background: var(--success); }
+.agent-record-status[data-outcome="error"]::before { background: var(--error); }
+.agent-record-output { color: var(--muted); }
+.agent-record-output > summary { display: inline-flex; align-items: center; padding: 2px 8px 2px 4px; border-radius: var(--radius-control); }
+.agent-record-output > summary:hover, .agent-record-output[open] > summary { background: var(--hover); color: var(--ink); }
+.agent-record-output[open] { flex-basis: 100%; }
+.agent-record-output pre {
+  max-height: 320px; margin: 6px 0 0; padding: 10px 12px; overflow: auto; white-space: pre; overflow-wrap: normal;
+  border-radius: 8px; background: var(--subtle); color: var(--ink); font: 12px/1.55 var(--font-mono);
+}
+
+/* Approval cards: a surface card with a 2px accent edge. */
+.agent-approval {
+  max-width: 100%; min-width: 0; overflow-wrap: anywhere; padding: 14px 16px; border: 1px solid var(--line); border-left: 2px solid var(--accent);
+  border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-float); font-size: 14px;
+  animation: europa-enter var(--dur-enter) var(--ease-out);
+}
+.agent-approval h3 { margin: 0 0 6px; font-size: 15px; font-weight: 620; }
+.agent-purpose { margin: 0 0 8px; color: var(--muted); line-height: 1.55; overflow-wrap: anywhere; }
+.agent-actions { margin: 0 0 8px; padding-left: 18px; overflow-wrap: anywhere; }
+.agent-plan { margin: 0 0 10px; }
+.agent-objective { margin: 0 0 8px; line-height: 1.55; }
+.agent-plan-tasks { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; padding: 0; list-style: none; counter-reset: plan; }
+.agent-plan-tasks > li { position: relative; padding-left: 26px; line-height: 1.5; counter-increment: plan; }
+.agent-plan-tasks > li::before {
+  content: counter(plan); position: absolute; left: 0; top: 1px; display: grid; place-items: center; width: 18px; height: 18px;
+  border: 1.5px solid var(--line-strong); border-radius: 50%; color: var(--muted); font-size: 10px; font-weight: 600;
+}
+.agent-task-title { font-weight: 550; }
+.agent-task-after, .agent-plan-tasks small { color: var(--muted); font-size: 12px; }
+.agent-criteria { margin: 3px 0 0; padding-left: 16px; color: var(--muted); font-size: 13px; }
+.agent-criteria li { margin: 1px 0; }
+.agent-binding { margin: 0 0 8px; color: var(--muted); font-size: 12px; }
+.agent-expiry, .agent-decided { margin: 8px 0; color: var(--muted); font-size: 12px; }
+.agent-code-label { margin: 8px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.agent-code {
+  margin: 0 0 8px; padding: 10px 12px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  border-radius: 8px; background: var(--subtle); font: 12px/1.55 var(--font-mono);
+}
+.agent-note { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; font-size: 13px; color: var(--muted); }
+.agent-note textarea, .agent-note input { width: 100%; min-height: 2.5rem; font: inherit; font-size: 14px; color: var(--ink); }
+.agent-note textarea { min-height: 64px; resize: vertical; }
+.agent-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.agent-buttons button { padding: 6px 14px; font-size: 13px; font-weight: 550; }
+.agent-approve { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.agent-approve:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 88%, var(--ink)); color: var(--on-accent); }
+.agent-approve:disabled { background: var(--subtle); color: var(--muted); border: 1px dashed var(--line-strong); cursor: not-allowed; opacity: 1; }
+.agent-blocked { font-size: 12px; font-weight: 550; color: var(--warning); }
+
+/* Roadmap task agent state. */
+.agent-task-status { display: block; margin: 3px 0 0; font-size: 12px; color: var(--muted); }
+.agent-task-status.working { color: var(--accent); }
+.agent-task-status.waiting { color: var(--warning); font-weight: 550; }
+.agent-task-status.waiting button { margin-left: 6px; padding: 1px 8px; border-color: transparent; background: var(--tint); color: var(--accent); font-size: 12px; font-weight: 550; }
+.agent-task-status.blocked { color: var(--error); }
+.agent-assign-wrap { display: inline-block; margin-top: 6px; }
+.agent-assign-wrap:has(> .agent-assign:disabled) { display: none; }
+.agent-assign { padding: 3px 10px; border-color: var(--line-strong); background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 550; }
+.agent-assign:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--surface); }
+.task-assign-reason { color: var(--muted); }
+
+.agent-ask { display: inline-flex; align-items: center; gap: 6px; height: 30px; margin: 0; padding: 0 8px; border-radius: var(--radius-control); color: var(--muted); font-size: 12px; cursor: pointer; user-select: none; transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out); }
+.agent-ask:hover { background: var(--hover); color: var(--ink); }
+.agent-ask input {
+  position: relative; flex: none; width: 24px; height: 14px; margin: 0; border-radius: 999px; background: var(--line-strong);
+  appearance: none; -webkit-appearance: none; cursor: pointer; transition: background-color var(--dur-fast) var(--ease-out);
+}
+.agent-ask input::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--surface);
+  box-shadow: 0 1px 2px rgb(0 0 0 / .2); transition: transform var(--dur-fast) var(--ease-out);
+}
+.agent-ask input:checked { background: var(--accent); }
+.agent-ask input:checked::after { transform: translateX(10px); }
+.agent-ask:has(input:checked) { color: var(--ink); }
+.agent-stream-alert { margin: 0 0 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--surface); box-shadow: var(--shadow-float); }
+.agent-stream-alert button { margin-left: 6px; padding: 2px 8px; font-size: 12px; }
+
+/* Jump to the latest message: a round button above the composer that fades in only when scrolled away. */
+.europa-thread-jump {
+  position: absolute; bottom: calc(var(--composer-reserve, 0px) - 40px); left: 50%; z-index: 6; display: grid; place-items: center;
+  width: 32px; height: 32px; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--surface); color: var(--muted); box-shadow: var(--shadow-float); cursor: pointer;
+  transform: translateX(-50%); transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out);
+}
+.europa-thread-jump svg { width: 16px; height: 16px; }
+.europa-thread-jump:hover:not(:disabled) { background: var(--surface); color: var(--ink); }
+.europa-thread-jump:disabled { opacity: 0; pointer-events: none; transform: translate(-50%, 6px); }
+
+.dataset-upload { margin: 10px 0 4px; padding: 12px 14px; border: 1px dashed var(--line-strong); border-radius: var(--radius-card); font-size: 14px; }
+.dataset-upload label { margin: 0; }
 .dataset-upload p { margin: 6px 0 0; color: var(--muted); }

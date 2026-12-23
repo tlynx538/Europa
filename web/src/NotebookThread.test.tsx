@@ -54,9 +54,29 @@ it('shows the working line as the running message and the run work log closed', 
   expect(screen.getByRole('status').textContent).toBe('Running a cell')
   const log = view.container.querySelector('details.agent-worked') as HTMLDetailsElement
   expect(log.open).toBe(false)
-  expect(log.querySelector('summary')?.textContent).toBe('Worked on')
+  expect(log.querySelector('summary')?.textContent).toBe('Worked on · 2 steps')
   expect(Array.from(log.querySelectorAll('li > span')).map(item => item.textContent)).toEqual(['Insert code cell', 'Run cell'])
   expect(log.textContent).toContain('Inserted the loader')
+})
+
+it('mutes a rejection the run recovered from and keeps its multi-line reason in a closed disclosure', () => {
+  const reason = 'Invalid arguments:\ntasks.0.status: extra field not allowed\ntasks.1.status: extra field not allowed'
+  const recovered = { ...run('completed'), tool_calls: [{ id: 'a', name: 'propose_roadmap', state: 'rejected', summary: reason }, { id: 'b', name: 'propose_roadmap', state: 'succeeded', summary: 'Saved' }] } as unknown as RunView
+  const view = render(<NotebookThread items={items} runs={[recovered]} activity={null} onCancel={() => {}}><RunWorkLog runId="r1" label={label} /></NotebookThread>)
+  const [rejected, saved] = Array.from(view.container.querySelectorAll<HTMLElement>('.agent-calls > li'))
+  expect([rejected.dataset.tone, saved.dataset.tone]).toEqual(['muted', 'done'])
+  const detail = rejected.querySelector('details.tool-detail') as HTMLDetailsElement
+  expect(detail.open).toBe(false)
+  expect(detail.querySelector('summary')?.textContent).toBe(reason)
+})
+
+it('merges the runs of one turn into a single work log', () => {
+  const parent = run('completed', [{ id: 't1', name: 'propose_roadmap' }])
+  const child = { ...run('completed', [{ id: 't2', name: 'insert_code_cell' }, { id: 't3', name: 'execute_cell' }]), id: 'r2', parent_run_id: 'r1' } as RunView
+  const view = render(<NotebookThread items={items} runs={[parent, child]} activity={null} turns={new Map([['r1', 'r1'], ['r2', 'r1']])} onCancel={() => {}}>
+    <RunWorkLog runId="r1" label={label} /><RunWorkLog runId="r2" label={label} />
+  </NotebookThread>)
+  expect(Array.from(view.container.querySelectorAll('details.agent-worked > summary')).map(summary => summary.textContent)).toEqual(['Worked on · 3 steps'])
 })
 
 it('renders nothing for a run without tool calls and no working line when idle', () => {
