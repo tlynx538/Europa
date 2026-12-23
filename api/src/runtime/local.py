@@ -61,6 +61,8 @@ class LocalRuntimeProvider:
         self.measurements: list[dict] = []
         # `<APPLICATION_ROOT>/kernel-envs`; unset rejects every JUPYTER_PATH override.
         self.kernel_environments: Path | None = None
+        # Later local profiles keep their own `<profile application root>/kernel-envs`.
+        self.profile_kernel_environments: set[Path] = set()
 
     async def provision(self, spec: RuntimeSpec):
         if spec.provider != "local":
@@ -107,6 +109,8 @@ class LocalRuntimeProvider:
             raise RuntimeErrorBase("JUPYTER_PATH must name a Europa kernel environment")
         path = Path(value)
         env = path.parent.parent
+        if env.parent in self.profile_kernel_environments:
+            root = env.parent
         if (os.path.normpath(value) != value or path.parts[-2:] != ("share", "jupyter")
                 or env.parent != root or not os.path.realpath(value).startswith(os.path.realpath(root) + os.sep)):
             raise RuntimeErrorBase("JUPYTER_PATH must be inside the kernel-envs directory")

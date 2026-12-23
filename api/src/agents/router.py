@@ -9,6 +9,7 @@ from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from application.store import ApplicationError
+from identity.access import bundle
 
 router = APIRouter(prefix='/agent')
 OperationId = Annotated[str, Field(min_length=1, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')]
@@ -44,7 +45,7 @@ class Assign(Body):
 
 
 def runtime(request):
-    value = getattr(request.app.state, 'agent_runtime', None)
+    value = bundle(request).agent
     if value is None:
         raise ApplicationError(getattr(request.app.state, 'agent_disabled_reason', None) or 'Agents are not configured', 503)
     return value
@@ -78,7 +79,7 @@ def _public_data(call):
 
 @router.get('/status')
 async def status(request: Request):
-    value = getattr(request.app.state, 'agent_runtime', None)
+    value = bundle(request).agent
     if value is None:
         return {'enabled': False, 'provider': None, 'model': None,
                 'reason': getattr(request.app.state, 'agent_disabled_reason', None) or 'Agents are not configured'}
@@ -88,13 +89,13 @@ async def status(request: Request):
 @router.get('/home/conversation')
 async def home_conversation(request: Request):
     runtime(request)  # Disabled agents leave Home untouched: no conversation is created.
-    return await asyncio.to_thread(request.app.state.application_store.ensure_workspace_conversation)
+    return await asyncio.to_thread(bundle(request).application.ensure_workspace_conversation)
 
 
 @router.post('/home/conversations', status_code=201)
 async def new_home_conversation(request: Request, body: Operation):
     runtime(request)
-    return await asyncio.to_thread(request.app.state.application_store.workspace_conversation_create, body.operation_id)
+    return await asyncio.to_thread(bundle(request).application.workspace_conversation_create, body.operation_id)
 
 
 @router.post('/runs', status_code=201)

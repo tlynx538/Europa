@@ -7,6 +7,7 @@ import time
 
 from fastapi import APIRouter, Query, Request
 
+from identity.access import bundle, default_bundle
 from notebooks.store import ID, identifier
 
 router = APIRouter(prefix='/dashboard')
@@ -80,13 +81,15 @@ class DashboardObservation:
         self.flights = {}
         self.slots = asyncio.Semaphore(4)
 
-    async def sessions(self, cursor=None, limit=PAGE):
-        key = cursor, limit
+    async def sessions(self, cursor=None, limit=PAGE, owner=None):
+        """`owner` is the signed-in profile's bundle; its catalog bounds the page."""
+        owner = owner or default_bundle(self.app)
+        key = owner.profile_id, cursor, limit
         if key not in self.flights:
             if len(self.flights) >= 4:
                 from fastapi import HTTPException
                 raise HTTPException(503, 'Observation capacity reached; refresh later')
-            task = asyncio.create_task(self._page(cursor, limit))
+            task = asyncio.create_task(self._page(cursor, limit, owner))
             self.flights[key] = task
             def done(completed):
                 self.flights.pop(key, None)
@@ -101,16 +104,15 @@ class DashboardObservation:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _page(self, cursor, limit):
-        state = self.app.state
-        page = await asyncio.to_thread(snapshot, state.application_store, state.notebook_store, cursor, limit)
+    async def _page(self, cursor, limit, owner):
+        page = await asyncio.to_thread(snapshot, owner.application, owner.notebooks, cursor, limit)
         async def observe(item):
             base = {key: item[key] for key in ('id', 'title', 'location', 'available')}
             base.update(state='Unknown', reason='Observation unavailable', observed_at=None, last_activity=None, expires_at=None)
             try:
                 async with self.slots:
                     async with asyncio.timeout(1):
-                        return await self._one(item, base)
+                        return await self._one(item, base, owner)
             except Exception:
                 return base
         tasks = [asyncio.create_task(observe(item)) for item in page['items']]
@@ -135,19 +137,19 @@ class DashboardObservation:
         # Registry SQLite belongs to this event loop. All SELECTs; activity() writes on upgrade.
         return [dict(row) for row in s.registry.db.execute("SELECT runtime_id,generation,phase,(SELECT COUNT(*) FROM operations WHERE operations.runtime_id=allocations.runtime_id) AS operations FROM allocations WHERE notebook_id=? AND kind='assigned' AND phase!='destroyed'", (notebook,))]
 
-    async def _one(self, item, result):
+    async def _one(self, item, result, owner):
         s = self.app.state.supervisor
         notebook = item['id']
         identity = s.notebooks.get(notebook)
         handle = s.handles.get(identity)
         client = s._clients.get(identity)
-        service = self.app.state.notebook_service
+        service = owner.service
         task = service.tasks.get(notebook)
         active = task is not None and not task.done()
         def state(label, reason, activity=None):
             now = time.time()
             return dict(result, state=label, reason=reason, observed_at=now if label != 'Unknown' else None, expires_at=now + FRESH_SECONDS if label != 'Unknown' else None, last_activity=activity)
-        if item['evidence_version'] is None or item['evidence_version'] != os.fstat(self.app.state.notebook_store.fd).st_mtime_ns:
+        if item['evidence_version'] is None or item['evidence_version'] != os.fstat(owner.notebooks.fd).st_mtime_ns:
             return state('Unknown', 'Notebook or receipt evidence changed during observation')
         if not item['available']:
             return state('Unknown', 'Notebook or verified location is unavailable')
@@ -200,7 +202,7 @@ class DashboardObservation:
                 s._generations.get(identity) != handle.generation or set(client._owned) != owned or identity in s._unavailable or getattr(client, '_closing', False)):
             return state('Unknown', 'Runtime binding changed during observation')
         if (self._registry(notebook) != rows or notebook in getattr(s, 'reconciliation_notes', {}) or getattr(s, 'recovery_blockers', []) or
-                item['evidence_version'] != os.fstat(self.app.state.notebook_store.fd).st_mtime_ns):
+                item['evidence_version'] != os.fstat(owner.notebooks.fd).st_mtime_ns):
             return state('Unknown', 'Lifecycle or receipt evidence changed during observation')
         task = service.tasks.get(notebook)
         active = task is not None and not task.done()
@@ -256,11 +258,12 @@ class DashboardObservation:
 
 @router.get('/recent')
 async def recent(request: Request, limit: int = Query(PAGE, ge=1, le=PAGE)):
-    return await asyncio.to_thread(snapshot, request.app.state.application_store, request.app.state.notebook_store, limit=limit, recent=True)
+    own = bundle(request)
+    return await asyncio.to_thread(snapshot, own.application, own.notebooks, limit=limit, recent=True)
 
 
 @router.get('/sessions')
 async def sessions(request: Request, cursor: str | None = None, limit: int = Query(PAGE, ge=1, le=PAGE)):
     if cursor is not None:
         identifier(cursor)
-    return await request.app.state.dashboard_observation.sessions(cursor, limit)
+    return await request.app.state.dashboard_observation.sessions(cursor, limit, bundle(request))

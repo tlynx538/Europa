@@ -3,13 +3,14 @@ import asyncio
 from typing import Annotated
 from fastapi import APIRouter, Query, Request
 from application import models as m
+from identity.access import bundle
 
 router = APIRouter()
 Cursor = Annotated[int, Query(ge=0)]
 Limit = Annotated[int, Query(ge=1, le=100)]
 
 
-def store(request): return request.app.state.application_store
+def store(request): return bundle(request).application
 
 
 @router.get('/notebooks/{notebook}/conversation', response_model=m.Record)

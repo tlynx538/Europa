@@ -19,6 +19,7 @@ import { source, useNotebook } from './useNotebook'
 import { Navigation, type Navigate } from './Navigation'
 import { NotebookViewport } from './NotebookThread'
 import { all, type Project, type RecordData } from './applicationApi'
+import { AuthGate } from './Login'
 import './style.css'
 
 function MenuItem({ children, onSelect, disabled, title, shortcut }: { children: React.ReactNode; onSelect: () => void; disabled?: boolean; title?: string; shortcut?: string }) {
@@ -254,4 +255,4 @@ function App() {
   }} />
 }
 
-createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>)
+createRoot(document.getElementById('root')!).render(<React.StrictMode><AuthGate><App /></AuthGate></React.StrictMode>)

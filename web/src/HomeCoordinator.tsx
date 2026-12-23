@@ -5,9 +5,9 @@ import { AgentText } from './AgentText'
 import { AgentRunPanel, useAgentRuns } from './AgentRun'
 import type { Navigate } from './Navigation'
 import { consumeKickoffFocus, requestKickoffFocus } from './kickoffFocus'
+import { profileKey } from './profileStorage'
 import './agent.css'
 
-const openKey = 'europa.agent.home.open'
 export const homeDraftKey = (conversation: string) => `europa.agent.draft.${conversation}`
 const UNKNOWN = 'Starting the Coordinator has an unknown outcome.'
 
@@ -27,7 +27,7 @@ function CoordinatorPanel({ status, navigate, onWorkspaceChanged }: { status: Ag
   const [conversation, setConversation] = useState<string>()
   const [messages, setMessages] = useState<RecordData<Message>[]>([])
   const [draft, setDraft] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState(''), [unknown, setUnknown] = useState(false)
-  const [open, setOpen] = useState(() => localStorage.getItem(openKey) !== '0')
+  const [open, setOpen] = useState(() => localStorage.getItem(profileKey('agent.home.open')) !== '0')
   const thread = useRef<HTMLDivElement>(null), lock = useRef(false), created = useRef<Set<string> | null>(null)
   const workspaceChanged = useRef(onWorkspaceChanged); workspaceChanged.current = onWorkspaceChanged
 
@@ -104,7 +104,7 @@ function CoordinatorPanel({ status, navigate, onWorkspaceChanged }: { status: Ag
     setMessages([]); setConversation(record.id)
   })
 
-  return <details className="home-coordinator" open={open} onToggle={event => { const value = event.currentTarget.open; setOpen(value); localStorage.setItem(openKey, value ? '1' : '0') }}>
+  return <details className="home-coordinator" open={open} onToggle={event => { const value = event.currentTarget.open; setOpen(value); localStorage.setItem(profileKey('agent.home.open'), value ? '1' : '0') }}>
     <summary><span className="home-coordinator-title">Coordinator</span> <span className="home-provider">{providerLabel(status)}</span></summary>
     <div className="home-thread" ref={thread} role="log" aria-label="Coordinator conversation">
       {!messages.length && <p className="home-empty">Describe what you want to understand or build. The Coordinator proposes a project and notebook only when one helps, and creates nothing without your approval.</p>}

@@ -11,7 +11,7 @@ test('physical identity, project, output, receipts and recents survive an actual
   let backend: ChildProcess | undefined
   let errors = ''
   const start = async () => {
-    backend = spawn(resolve('../.venv/bin/python'), ['-m', 'uvicorn', 'main:app', '--app-dir', resolve('../api/src'), '--host', '127.0.0.1', '--port', '18101'], { env: { ...process.env, EUROPA_WORKSPACE_ROOT: workspace, EUROPA_NOTEBOOK_ROOT: join(root, 'notebooks'), EUROPA_APPLICATION_ROOT: join(root, 'application'), EUROPA_RUNTIME_PROVIDER: 'local', EUROPA_GATEWAY_URL: '', EUROPA_GATEWAY_TOKEN: '' }, stdio: ['ignore', 'ignore', 'pipe'] })
+    backend = spawn(resolve('../.venv/bin/python'), ['-m', 'uvicorn', 'main:app', '--app-dir', resolve('../api/src'), '--host', '127.0.0.1', '--port', '18101'], { env: { ...process.env, EUROPA_WORKSPACE_ROOT: workspace, EUROPA_NOTEBOOK_ROOT: join(root, 'notebooks'), EUROPA_APPLICATION_ROOT: join(root, 'application'), EUROPA_REQUIRE_IDENTITY: '0', EUROPA_RUNTIME_PROVIDER: 'local', EUROPA_GATEWAY_URL: '', EUROPA_GATEWAY_TOKEN: '' }, stdio: ['ignore', 'ignore', 'pipe'] })
     backend.stderr?.on('data', data => { errors = (errors + data.toString()).slice(-4000) })
     await expect.poll(async () => { if (backend?.exitCode !== null) throw new Error(errors); try { return (await request.get(url + '/api/notebooks')).ok() } catch { return false } }, { timeout: 30000 }).toBe(true)
   }

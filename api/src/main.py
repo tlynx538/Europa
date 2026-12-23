@@ -36,10 +36,19 @@ from workspace.mutation import WorkspaceMutation
 from workspace.notebooks import WorkspaceNotebookStore
 from workspace.dashboard import DashboardObservation, router as dashboard_router
 from agents.router import router as agent_router
+from identity.access import ProfileBundles
+from identity.router import COOKIE, router as identity_router
+from identity.store import IdentityStore
+
+# Reachable without a session cookie. Every other /api/ path needs one when profiles are on.
+PUBLIC_API = {'/api/auth/status', '/api/auth/setup', '/api/auth/login', '/api/auth/logout'}
 
 
 def create_app(*, gateway_url: str | None = None, gateway_token: str | None = None,
-               runtime_provider=None, workspace_root: Path | None = None, agent_provider=None, agent_options=None):
+               runtime_provider=None, workspace_root: Path | None = None, agent_provider=None, agent_options=None,
+               require_identity: bool | None = None):
+    require_identity = (require_identity if require_identity is not None
+                        else os.environ.get('EUROPA_REQUIRE_IDENTITY', '1') != '0')
     @asynccontextmanager
     async def lifespan(app):
         url = gateway_url or os.environ.get("EUROPA_GATEWAY_URL")
@@ -48,7 +57,7 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
         resources = None
         admission = guard = None
         registry = None
-        notebook_store = notebook_service = application_store = None
+        notebook_store = notebook_service = application_store = identity = None
         if runtime_provider is not None:
             provider = runtime_provider
             selection = "local"
@@ -73,6 +82,8 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
             notebook_root = Path(os.environ.get('EUROPA_NOTEBOOK_ROOT',
                 str(Path(os.environ.get('XDG_DATA_HOME', str(Path.home() / '.local/share'))) / 'europa/notebooks')))
             application_root = Path(os.environ.get('EUROPA_APPLICATION_ROOT', str(notebook_root / 'application')))
+            app.state.notebook_root = notebook_root.expanduser().absolute()
+            app.state.application_root = application_root.expanduser().absolute()
             app.state.workspace.protect(notebook_root)
             app.state.workspace.protect(application_root)
             registry_path = Path(os.environ.get('EUROPA_RUNTIME_REGISTRY',
@@ -82,7 +93,15 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
             notebook_store = WorkspaceNotebookStore(notebook_root, app.state.workspace)
             app.state.notebook_store = notebook_store
             from runtime.directory import notebook_directory_resolver
-            supervisor.directory_resolver = notebook_directory_resolver(notebook_store, app.state.workspace)
+            default_directory = notebook_directory_resolver(notebook_store, app.state.workspace)
+
+            async def directory_resolver(notebook_id):
+                # Later profiles own their notebooks' folders; ids are unique across profiles.
+                owner = await asyncio.to_thread(app.state.profiles.for_notebook, notebook_id) if app.state.profiles else None
+                if owner is None:
+                    return await default_directory(notebook_id)
+                return await notebook_directory_resolver(owner.notebooks, owner.workspace)(notebook_id)
+            supervisor.directory_resolver = directory_resolver
             application_store = ApplicationStore(os.environ.get('EUROPA_APPLICATION_ROOT',
                 str(notebook_root / 'application')), notebook_store)
             app.state.application_store = application_store
@@ -94,6 +113,7 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
                 # No local kernel runs on Europa's own interpreter environment.
                 environments = KernelEnvironmentManager(application_root / 'kernel-envs')
                 provider.kernel_environments = environments.root
+                app.state.local_provider = provider
                 supervisor.environment_resolver = environment_resolver(app, environments)
                 app.state.kernel_environments = environments
                 installer = PackageInstaller(application_store, environments)
@@ -132,10 +152,15 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
             app.state.notebook_service = notebook_service
             app.state.dashboard_observation = DashboardObservation(app)
             await start_agents(app, notebook_store, application_store)
+            if require_identity:
+                identity = IdentityStore(application_store.boundary, application_root)
+                app.state.profiles = ProfileBundles(app, identity, agent_for)
             yield
         finally:
             try:
                 try:
+                    if app.state.profiles:
+                        await app.state.profiles.close()
                     agents = getattr(app.state, 'agent_runtime', None)
                     if agents:
                         await agents.close()
@@ -150,6 +175,8 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
                 finally:
                     await supervisor.close()
             finally:
+                if identity:
+                    identity.close()
                 if application_store:
                     application_store.close()
                 if notebook_store:
@@ -166,6 +193,7 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
         app.state.agent_runtime = None
         provider, reason = (agent_provider, None) if agent_provider is not None else configured_provider()
         app.state.agent_disabled_reason = reason
+        app.state.agent_provider = provider
         if provider is None:
             return
         services = Services(app=application_store, notebooks=notebook_store, workspace=app.state.workspace,
@@ -176,14 +204,48 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
         await runtime.start()
         app.state.agent_runtime = runtime
 
+    async def agent_for(bundle):
+        """One AgentRuntime per later profile, sharing the process's model provider."""
+        from agents.runtime import AgentRuntime, Services
+        provider = getattr(app.state, 'agent_provider', None)
+        if provider is None:
+            return None
+        services = Services(app=bundle.application, notebooks=bundle.notebooks, workspace=bundle.workspace,
+                            mutation=bundle.mutation, notebook_service=lambda: bundle.service,
+                            packages=lambda: bundle.installer)
+        runtime = AgentRuntime(services, provider, **(agent_options or {}))
+        await runtime.start()
+        return runtime
+
     app = FastAPI(lifespan=lifespan)
     app.state.kernel_environments = None
     app.state.package_installer = None
+    app.state.profiles = None
+    app.state.require_identity = require_identity
     app.state.workspace = WorkspaceBrowser(workspace_root or Path(os.environ.get('EUROPA_WORKSPACE_ROOT', os.getcwd())))
 
     @app.exception_handler(WorkspaceError)
     async def workspace_error(_: Request, exc: WorkspaceError):
         return JSONResponse(status_code=exc.status_code, content={'detail': str(exc)})
+
+    @app.middleware('http')
+    async def identity_boundary(request, call_next):
+        # Registered before browser_boundary, so it runs inside the Host/Origin checks.
+        path = request.url.path
+        profiles = app.state.profiles
+        if profiles is None or not path.startswith('/api/'):
+            return await call_next(request)
+        token = request.cookies.get(COOKIE)
+        profile = await asyncio.to_thread(profiles.identity.session, token) if token else None
+        if profile is not None:
+            request.state.profile = profile
+            try:
+                request.state.bundle = await profiles.get(profile)
+            except (NotebookError, WorkspaceError) as exc:
+                return JSONResponse(status_code=exc.status_code, content={'detail': str(exc)})
+        elif path not in PUBLIC_API:
+            return JSONResponse(status_code=401, content={'detail': 'Sign in required'})
+        return await call_next(request)
 
     @app.middleware('http')
     async def browser_boundary(request, call_next):
@@ -244,6 +306,7 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
     app.include_router(workspace_router, prefix="/api", tags=["workspace"])
     app.include_router(dashboard_router, prefix="/api", tags=["dashboard"])
     app.include_router(agent_router, prefix="/api", tags=["agents"])
+    app.include_router(identity_router, prefix="/api", tags=["identity"])
     assets = Path(__file__).resolve().parents[2] / 'web' / 'dist' / 'assets'
     if assets.is_dir():
         app.mount('/assets', StaticFiles(directory=assets), name='web-assets')

@@ -198,6 +198,17 @@ class NotebookStore:
         if not isinstance(title, str) or not title.strip() or len(title) > 256:
             raise NotebookError('Title must be nonblank and at most 256 characters')
 
+    def contains(self, notebook):
+        """Whether this store holds the notebook id (no document read)."""
+        if not isinstance(notebook, str) or not ID.fullmatch(notebook):
+            return False
+        with self.locked():
+            try:
+                os.stat(notebook + '.ipynb', dir_fd=self.fd, follow_symlinks=False)
+                return True
+            except FileNotFoundError:
+                return False
+
     def open(self, notebook):
         with self.locked(): return self._open(notebook)
 

@@ -28,7 +28,8 @@ Read `README.md` and the relevant documents in `docs/` before changing behavior.
   behavior from planned features and skipped integration tests.
 - Never commit credentials, Gateway tokens, or private environment data.
 - Keep local API and development servers bound to loopback. Gateway
-  authentication is mandatory; Europa currently has no end-user authentication.
+  authentication is mandatory; Europa uses local profile passwords and must
+  remain bound to loopback.
 - Preserve Gateway ownership of kernel processes and its standard HTTP/WebSocket
   protocol. Read the runtime documentation before changing lifecycle behavior.
 

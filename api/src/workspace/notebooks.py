@@ -190,6 +190,12 @@ class WorkspaceNotebookStore(NotebookStore):
                     continue
             return result
 
+    def contains(self, notebook):
+        if not isinstance(notebook, str) or not ID.fullmatch(notebook):
+            return False
+        with self.locked():
+            return notebook in self._manifest() or super().contains(notebook)
+
     def location(self, notebook):
         with self.locked():
             row = self._manifest().get(identifier(notebook))

@@ -139,3 +139,5 @@ def private_notebook_storage(tmp_path, monkeypatch):
     """Every app/child test uses disposable document storage, never the user's library."""
     monkeypatch.setenv('EUROPA_NOTEBOOK_ROOT', str(tmp_path / 'notebooks'))
     monkeypatch.setenv('EUROPA_APPLICATION_ROOT', str(tmp_path / 'application'))
+    # Existing suites use the process-global stores; tests/test_identity.py opts back in.
+    monkeypatch.setenv('EUROPA_REQUIRE_IDENTITY', '0')

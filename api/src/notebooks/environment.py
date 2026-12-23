@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from identity.access import bundle
 from notebooks.store import ID
 from runtime.environments import WORKSPACE_DEFAULT, EnvironmentInUse
 from runtime.packages import PYPI_WARNING, PackageError
@@ -29,15 +30,20 @@ def project_for(store, notebook_id):
 
 def environment_resolver(app, environments):
     async def resolve(notebook_id):
-        project = await asyncio.to_thread(project_for, app.state.notebook_store, notebook_id)
-        env_id = environments.env_id(project)
-        await environments.ensure(env_id)
-        return env_id, environments.jupyter_path(env_id)
+        store, manager = app.state.notebook_store, environments
+        profiles = getattr(app.state, 'profiles', None)
+        owner = await asyncio.to_thread(profiles.for_notebook, notebook_id) if profiles else None
+        if owner is not None and owner.environments is not None:
+            store, manager = owner.notebooks, owner.environments
+        project = await asyncio.to_thread(project_for, store, notebook_id)
+        env_id = manager.env_id(project)
+        await manager.ensure(env_id)
+        return env_id, manager.jupyter_path(env_id)
     return resolve
 
 
 def _manager(request, notebook):
-    environments = request.app.state.kernel_environments
+    environments = bundle(request).environments
     supervisor = request.app.state.supervisor
     identity = supervisor.notebooks.get(notebook)
     handle = supervisor.handles.get(identity)
@@ -51,7 +57,7 @@ def _manager(request, notebook):
 
 
 async def _env_id(request, notebook, environments):
-    store = request.app.state.notebook_store
+    store = bundle(request).notebooks
     if ID.fullmatch(notebook):
         await asyncio.to_thread(store.open, notebook)  # Unknown notebooks are 404, not workspace-default.
     return environments.env_id(await asyncio.to_thread(project_for, store, notebook))
@@ -114,7 +120,7 @@ class InstallRequest(BaseModel):
 
 
 def _installer(request):
-    installer = getattr(request.app.state, 'package_installer', None)
+    installer = bundle(request).installer
     if installer is None:
         raise HTTPException(501, "Package installs require Europa's local runtime provider")
     return installer
