@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { json, request } from './api'
 import { Dashboard, type DashboardEntry } from './Dashboard'
-import { HomeCoordinator } from './HomeCoordinator'
+import { HomeCoordinator, useAgentStatus } from './HomeCoordinator'
+import { profileKey } from './profileStorage'
 import { useDashboardData } from './useDashboardData'
 import type { Navigate } from './Navigation'
 
@@ -21,6 +22,10 @@ export function PhysicalWorkspace({ path, tab, navigate }: { path: string; tab: 
   const [refresh, setRefresh] = useState(0), [busy, setBusy] = useState(false), [pending, setPending] = useState(pendingOperation)
   const [kind, setKind] = useState<Operation['kind']>('notebook'), [name, setName] = useState('')
   const dialog = useRef<HTMLDialogElement>(null), lock = useRef(false)
+  const agents = useAgentStatus()
+  // The dock is open unless this profile closed it (older browsers stored agent.home.open).
+  const [dockOpen, setDockOpen] = useState(() => (localStorage.getItem(profileKey('assistant.dock')) ?? localStorage.getItem(profileKey('agent.home.open'))) !== '0')
+  const toggleDock = () => { localStorage.setItem(profileKey('assistant.dock'), dockOpen ? '0' : '1'); setDockOpen(!dockOpen) }
   useEffect(() => {
     let alive = true
     setLoading(true); setLoaded(false); setError(''); setItems([]); setCursor(null)
@@ -71,7 +76,8 @@ export function PhysicalWorkspace({ path, tab, navigate }: { path: string; tab: 
     onRefresh={() => { data.refreshRecent(); if (tab === 'running') data.refreshSessions(); else setRefresh(value => value + 1) }} onMore={cursor ? () => void more() : undefined}
     notice={<>{notice && <p role="alert">{notice}</p>}{pending && <p role="status">Pending {pending.kind}: {pending.path}. <button disabled={busy} onClick={() => void perform(pending)}>Retry exact operation</button></p>}</>}
     onCreate={value => { setKind(value); setName(''); setNotice(''); dialog.current?.showModal() }}
-    coordinator={path === '' ? <HomeCoordinator navigate={navigate} onWorkspaceChanged={() => setRefresh(value => value + 1)} /> : undefined} />
+    assistantToggle={agents?.enabled ? { open: dockOpen, onToggle: toggleDock } : undefined}
+    assistant={agents?.enabled && dockOpen ? <HomeCoordinator status={agents} navigate={navigate} onWorkspaceChanged={() => { setRefresh(value => value + 1); data.refreshRecent(); if (tab === 'running') data.refreshSessions() }} /> : undefined} />
     <dialog ref={dialog} className="dashboard-dialog" aria-labelledby="workspace-create-title"><form onSubmit={event => {
       event.preventDefault()
       let value = name.trim()

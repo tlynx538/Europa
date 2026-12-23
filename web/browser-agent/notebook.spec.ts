@@ -51,7 +51,7 @@ async function roadmaps(request: APIRequestContext, project: string) {
 
 async function openNotebook(page: Page, notebook: string) {
   await page.goto(`/notebooks/${notebook}`)
-  await expect(page.getByRole('checkbox', { name: 'Ask Coordinator' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Ask Assistant' })).toBeChecked()
   await expect(page.getByRole('textbox', { name: 'Message' })).toBeEditable()
 }
 

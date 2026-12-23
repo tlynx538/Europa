@@ -16,7 +16,7 @@ async function panel(page: Page, name: 'Roadmap' | 'Discussion') {
   if (name === 'Discussion') { await expect(page.locator('.message-composer')).toBeVisible(); return }
   if (await page.locator('#roadmap').isVisible()) return
   await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click()
-  await page.getByRole('menuitemcheckbox', { name: 'Roadmap panel' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Plan' }).click()
   await expect(page.locator('#roadmap')).toBeVisible()
 }
 async function projectReady(page: Page, id: string) {
@@ -276,12 +276,12 @@ test('sidebar resizing, persisted collapse and modal mobile drawers', async ({ p
   const splitter = page.getByRole('separator', { name: 'Resize left sidebar' })
   await splitter.focus(); await page.keyboard.press('ArrowRight')
   await expect(splitter).toHaveAttribute('aria-valuenow', '290')
-  await page.getByRole('button', { name: 'Close roadmap' }).click()
+  await page.getByRole('button', { name: 'Close plan' }).click()
   await page.reload()
   await expect(page.locator('#roadmap')).toBeHidden()
   await page.setViewportSize({ width: 390, height: 844 })
   await panel(page, 'Roadmap')
-  await expect(page.getByRole('dialog', { name: 'Project and roadmap' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Project and plan' })).toBeVisible()
   expect(await page.locator('#roadmap').evaluate(e => e.matches(':modal'))).toBe(true)
   await page.screenshot({ path: info.outputPath('mobile.png'), fullPage: true })
   await page.keyboard.press('Escape')
@@ -306,13 +306,13 @@ test('linked notebook navigation keeps drafts and drawer on cancellation, then t
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.locator('#roadmap')).toBeHidden()
   await panel(page, 'Roadmap')
-  await expect(page.getByRole('dialog', { name: 'Project and roadmap' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Project and plan' })).toBeVisible()
   page.once('dialog', dialog => dialog.dismiss())
   await page.getByRole('button', { name: /Linked task/ }).click()
-  await expect(page.getByRole('dialog', { name: 'Project and roadmap' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Project and plan' })).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/notebooks/${first.id}$`))
   await expect(page.getByRole('alert')).toContainText('Notebook switch cancelled or failed')
-  await page.getByRole('button', { name: 'Close roadmap' }).click()
+  await page.getByRole('button', { name: 'Close plan' }).click()
   await expect(editor).toContainText('unsaved local draft')
   await panel(page, 'Roadmap')
   const confirmations: string[] = []
@@ -322,7 +322,7 @@ test('linked notebook navigation keeps drafts and drawer on cancellation, then t
   expect(confirmations).toHaveLength(1)
   expect(confirmations[0]).toContain('Keep drafts in this browser and switch notebooks?')
   await expect(page.locator(`#cell-${second.doc.cells[0].id}`)).toHaveClass(/selected/)
-  await expect(page.getByRole('dialog', { name: 'Project and roadmap' })).not.toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Project and plan' })).not.toBeVisible()
   expect(await page.evaluate(id => localStorage.getItem(`europa.drafts.${id}`), first.id)).toContain('unsaved local draft')
 })
 
@@ -349,7 +349,7 @@ test('operational status stays fixed across the full viewport with panels or mob
   await expect(status).toContainText('Kernel:')
   await expect(status).toContainText('Document saved')
   await expect(status).toContainText('No pending receipt')
-  await page.getByRole('button', { name: 'Close roadmap' }).click()
+  await page.getByRole('button', { name: 'Close plan' }).click()
   await expect(page.locator('.global-status [role="status"]')).toBeVisible()
   await expect(status).toHaveCount(1)
   await page.setViewportSize({ width: 390, height: 844 })

@@ -55,7 +55,7 @@ it('marks Coordinator questions with a Needs your input badge, keeps user render
   expect(question.dataset.author).toBe('coordinator')
   expect(question.dataset.needsInput).toBe('true')
   expect(question.querySelector('.needs-input-badge')).toBeNull()
-  expect(question.querySelector('strong')?.textContent).toBe('Coordinator')
+  expect(question.querySelector('strong')?.textContent).toBe('Assistant')
   const rendered = question.querySelector('.message-markdown')
   expect(rendered?.querySelectorAll('li')).toHaveLength(3)
   expect(rendered?.textContent).toContain('Before we start on the Markov chain, a few questions:')
@@ -78,7 +78,7 @@ const askedForUpload = (request_upload: boolean) => ({ ...kickoffRun('completed'
 it('shows no upload box under a question that did not ask for an upload', async () => {
   backend({ runs: [askedForUpload(false)] })
   view()
-  await waitFor(async () => expect((await composer()).placeholder).toBe("Answer the Coordinator's questions…"))
+  await waitFor(async () => expect((await composer()).placeholder).toBe("Answer the Assistant's questions…"))
   await screen.findByText('Ask the owner')  // the run's ask_owner call has loaded
   expect(document.getElementById('message-asked')).toBeTruthy()
   expect(document.querySelector('input[type="file"]')).toBeNull()
@@ -109,7 +109,7 @@ it('uploads a file under a question that asked for one, then keeps only the save
 it('uses the answer placeholder only while the newest question is unanswered', async () => {
   const state = backend()
   const first = view()
-  await waitFor(async () => expect((await composer()).placeholder).toBe("Answer the Coordinator's questions…"))
+  await waitFor(async () => expect((await composer()).placeholder).toBe("Answer the Assistant's questions…"))
   first.unmount()
   state.messages = [origin, asked, record('answer', 'user', 'Simulated weather data.')]
   view()

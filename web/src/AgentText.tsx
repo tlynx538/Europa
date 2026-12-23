@@ -5,7 +5,7 @@ import { Outputs, type Output } from './Output'
 
 export const richAuthor = (author: string) => author === 'coordinator' || author === 'coding_agent'
 
-const roleNames: Record<string, string> = { coordinator: 'Coordinator', coding_agent: 'Coding Agent', 'system/tool': 'Europa', user: 'You' }
+const roleNames: Record<string, string> = { coordinator: 'Assistant', coding_agent: 'Assistant', 'system/tool': 'Europa', user: 'You' }
 /** Display name for a message author role. */
 export const roleName = (role: string) => roleNames[role] ?? role
 

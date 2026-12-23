@@ -17,6 +17,7 @@ from typing import Annotated, Any, Awaitable, Callable
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from application import models as m
+from kernel.gateway_client import GatewayError
 from notebooks.store import NotebookError, source, source_hash
 from workspace.browser import WorkspaceError
 
@@ -101,7 +102,7 @@ class Tool:
     args: type[Args]
     capability: str
     approval: bool
-    idempotency: str  # read | operation_id | marker | content_hash | receipt
+    idempotency: str  # read | operation_id | marker | content_hash | receipt | none (safe to repeat)
     timeout: float
     execute: Callable[[ToolContext, Any, dict | None], Awaitable[dict]]
     bind: Callable[[ToolContext, Any], Awaitable[dict]] | None = None
@@ -143,10 +144,83 @@ async def list_projects(ctx, _args, _binding):
     return {'summary': f'Listed {len(projects)} projects', 'data': {'projects': projects}}
 
 
+def _live_runtimes(ctx):
+    """Notebook ids with a live runtime in this process (the supervisor is shared by every profile)."""
+    service = ctx.services.notebook_service()
+    return set(service.supervisor.notebooks) if service is not None else set()
+
+
 async def list_notebooks(ctx, _args, _binding):
     items = await run_sync(ctx.services.notebooks.list)
-    notebooks = [{'notebook_id': n['notebook_id'], 'title': n['title'], 'revision': n['revision']} for n in items[:100]]
+    live = _live_runtimes(ctx)
+    notebooks = [{'notebook_id': n['notebook_id'], 'title': n['title'], 'revision': n['revision'],
+                  'running': n['notebook_id'] in live} for n in items[:100]]
     return {'summary': f'Listed {len(notebooks)} notebooks', 'data': {'notebooks': notebooks}}
+
+
+# --------------------------------------------------------------------------- Home navigation and runtime control
+
+class OpenNotebookArgs(Args):
+    notebook_id: str | None = Field(default=None, pattern=r'^[a-f0-9]{32}$', description='A notebook_id from list_notebooks')
+    path: str | None = Field(default=None, max_length=1024, description='Workspace-relative path of an existing .ipynb file')
+
+    @model_validator(mode='after')
+    def one_target(self):
+        if (self.notebook_id is None) == (self.path is None):
+            raise ValueError('Give exactly one of notebook_id or path')
+        return self
+
+
+async def open_notebook(ctx, args, _binding):
+    """Navigation only: the owner's Home shows an Open notebook button for the result."""
+    notebooks = ctx.services.notebooks
+    if args.notebook_id is not None:
+        if not await run_sync(notebooks.contains, args.notebook_id):
+            raise ToolError('No notebook with that id in this workspace. Use a notebook_id from list_notebooks.', 'conflict')
+        notebook_id, path = args.notebook_id, ((await run_sync(notebooks.location, args.notebook_id)) or {}).get('path')
+    else:
+        from workspace.router import bind_notebook
+        try:
+            bound = await run_sync(bind_notebook, notebooks, ctx.services.workspace, ctx.services.app, args.path,
+                                   ctx.operation_id or ctx.call_id)
+        except (NotebookError, WorkspaceError) as exc:
+            raise ToolError(f'That notebook could not be opened: {exc}', 'conflict') from None
+        notebook_id, path = bound['notebook_id'], bound['path']
+    title = (await run_sync(notebooks.open, notebook_id))['metadata']['europa']['title']
+    return {'summary': f'Ready to open {title}', 'links': {'notebook_id': notebook_id},
+            'data': {'notebook_id': notebook_id, **({'notebook_path': path} if path else {})}}
+
+
+class StopRuntimeArgs(Args):
+    notebook_id: str = Field(pattern=r'^[a-f0-9]{32}$', description='A notebook_id from list_notebooks')
+
+
+STOP_FAILED = 'Could not stop it. Use the notebook Kernel menu.'
+
+
+async def stop_runtime(ctx, args, _binding):
+    """Shut down the notebook's kernels through its own Gateway client (POST /api/kernel/shutdown's path)."""
+    notebooks = ctx.services.notebooks
+    if not await run_sync(notebooks.contains, args.notebook_id):
+        raise ToolError('No notebook with that id in this workspace. Use a notebook_id from list_notebooks.', 'conflict')
+    title = (await run_sync(notebooks.open, args.notebook_id))['metadata']['europa']['title']
+    service = ctx.services.notebook_service()
+    identity = service.supervisor.notebooks.get(args.notebook_id) if service is not None else None
+    if identity is None:
+        return {'status': 'ok', 'summary': 'Nothing was running.', 'data': {'notebook_id': args.notebook_id}}
+    client = service.supervisor._clients.get(identity)
+    if client is None:
+        return {'status': 'error', 'summary': STOP_FAILED, 'data': {'notebook_id': args.notebook_id}}
+    kernels = list(client._owned)
+    if not kernels:
+        return {'status': 'ok', 'summary': 'Nothing was running.', 'data': {'notebook_id': args.notebook_id}}
+    try:
+        for kernel in kernels:
+            await client.terminate_kernel(kernel)
+    except GatewayError:
+        return {'status': 'error', 'summary': STOP_FAILED, 'data': {'notebook_id': args.notebook_id}}
+    return {'status': 'ok', 'summary': f'Stopped the runtime for {title}. In-memory variables are gone.',
+            'data': {'notebook_id': args.notebook_id, 'state': 'stopped'}}
 
 
 def notebook_view(document, *, cells=40, source_limit=2000, output_limit=600):
@@ -527,17 +601,17 @@ async def bind_delegate(ctx, args):
 
 
 def preview_delegate(_ctx, args, binding):
-    return {'title': f"Assign '{binding['title']}' to the Coding Agent", 'task_id': binding['task_id'],
+    return {'title': f"Assign this task: {binding['title']}", 'task_id': binding['task_id'],
             'acceptance_criteria': binding['acceptance_criteria'], 'instructions': args.instructions,
             'roadmap_revision': binding['roadmap_revision'],
-            'warning': 'The Coding Agent proposes cells and runs one at a time; each needs your approval.'}
+            'warning': 'The Assistant proposes cells and runs one at a time; each needs your approval.'}
 
 
 async def delegate_task(ctx, args, binding):
     runtime = ctx.services.runtime
     child = await runtime.delegate(ctx.run, args.task_id, args.instructions, operation_id=ctx.operation_id,
                                    roadmap_revision=(binding or {}).get('roadmap_revision'))
-    return {'summary': f'Assigned task {args.task_id} to the Coding Agent', 'data': {'child_run_id': child['id'], 'task_id': args.task_id}}
+    return {'summary': f'Assigned task {args.task_id} to the Assistant', 'data': {'child_run_id': child['id'], 'task_id': args.task_id}}
 
 
 # --------------------------------------------------------------------------- Coding Agent
@@ -655,7 +729,7 @@ class ExecuteCellArgs(Args):
 
 
 EDIT_TOOLS = ('insert_code_cell', 'insert_markdown_cell', 'replace_cell_source')
-NOT_OWN = 'The Coding Agent can only run cells it wrote in this task.'
+NOT_OWN = 'The Assistant can only run cells it wrote in this task.'
 
 
 def _edited_cell(call):
@@ -862,6 +936,12 @@ REGISTRY = {tool.name: tool for tool in [
     _tool('list_projects', 'List Europa projects with notebook counts.', NoArgs, 'read:workspace', list_projects),
     _tool('list_notebooks', 'List notebooks known to Europa.', NoArgs, 'read:workspace', list_notebooks),
     _tool('read_notebook_summary', 'Read a bounded summary of any notebook by ID.', ReadNotebookArgs, 'read:workspace', read_any_notebook),
+    _tool('open_notebook', 'Offer the owner an Open button for an existing notebook (by notebook_id or workspace .ipynb path). '
+          'Use this, not create_project_notebook, when the owner wants existing work.',
+          OpenNotebookArgs, 'navigate:workspace', open_notebook, idempotency='none'),
+    _tool('stop_runtime', "Shut down a notebook's running kernel; its in-memory variables are lost. "
+          'Only when the owner asks to stop, interrupt or kill a running notebook.',
+          StopRuntimeArgs, 'control:runtime', stop_runtime, idempotency='none'),
     _tool('create_project_notebook', 'Propose creating a project folder (optional) and a new notebook. Requires owner approval.',
           CreateProjectNotebookArgs, 'propose:workspace', create_project_notebook, approval=True, idempotency='operation_id',
           timeout=60, bind=bind_create, preview=preview_create, reconcile=reconcile_create),
@@ -877,7 +957,7 @@ REGISTRY = {tool.name: tool for tool in [
     _tool('ask_owner', 'Post 1-6 numbered questions for the owner (marked "Needs your input") when information is missing. '
           'At most once per run; no approval needed.',
           AskOwnerArgs, 'ask:owner', ask_owner, idempotency='operation_id', per_run=1),
-    _tool('delegate_task', 'Propose assigning one roadmap task whose dependencies are complete to the Coding Agent. '
+    _tool('delegate_task', 'Propose handing one roadmap task whose dependencies are complete to the task assistant. '
           'Requires owner approval.',
           DelegateArgs, 'delegate', delegate_task, approval=True, idempotency='operation_id',
           bind=bind_delegate, preview=preview_delegate),

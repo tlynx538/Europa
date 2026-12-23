@@ -78,7 +78,7 @@ it('collapses a completed run to its action count with no Stop control', () => {
   const details = view.container.querySelector('details')!
   expect(details.open).toBe(false)
   expect(details.querySelector('summary')!.textContent).toBe('Completed · 1 action')
-  expect(screen.queryByRole('button', { name: 'Stop agent' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
 })
 
 it('opens an active run with a Stop control that explains its limits and sends an operation_id', async () => {
@@ -87,7 +87,7 @@ it('opens an active run with a Stop control that explains its limits and sends a
   const view = render(<AgentRunPanel run={run({ state: 'running', finished_at: null })} />)
   expect(view.container.querySelector('details')!.open).toBe(true)
   expect(screen.getByText('Stopping ends future agent work only; it does not undo applied changes.')).toBeTruthy()
-  fireEvent.click(screen.getByRole('button', { name: 'Stop agent' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(sent[0]).toEqual({ url: '/api/agent/runs/r1/cancel', body: { operation_id: expect.any(String) } })
 })
@@ -95,7 +95,7 @@ it('opens an active run with a Stop control that explains its limits and sends a
 it('keeps a quiet notebook run to a status line and a closed work log', () => {
   const view = render(<AgentRunPanel quiet run={run({ state: 'running', finished_at: null, tool_calls: [{ id: 't', name: 'execute_cell', state: 'executing', summary: 'Running', status: null, links: { cell_id: 'c1' }, data: null }] })} />)
   expect(view.container.querySelector('.agent-run')).toBeNull()
-  expect(screen.queryByRole('button', { name: 'Stop agent' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
   const worked = view.container.querySelector('details.agent-worked') as HTMLDetailsElement
   expect(worked.open).toBe(false)
   expect(activityLine([run({ state: 'running', finished_at: null, tool_calls: [{ id: 't', name: 'execute_cell', state: 'executing', summary: null, status: null, links: null, data: null }] })])).toBe('Running a cell')

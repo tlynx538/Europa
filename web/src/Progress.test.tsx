@@ -59,7 +59,7 @@ it('shows each agent state on its task and jumps to the pending approval card', 
   show()
   await screen.findByRole('region', { name: 'Approval: Insert code cell' })
   await waitFor(() => expect(taskItem('Define a transition matrix').querySelector('.agent-task-status')?.textContent).toBe('Waiting for your approval Show approval'))
-  expect(taskItem('Simulate transitions').querySelector('.agent-task-status')?.textContent).toBe('Coding Agent working · running')
+  expect(taskItem('Simulate transitions').querySelector('.agent-task-status')?.textContent).toBe('Assistant working · running')
   expect(taskItem('Plot').querySelector('.agent-task-status')?.textContent).toBe('Blocked: Coding Agent: run failed: Budget exhausted: model requests')
   fireEvent.click(within(taskItem('Define a transition matrix')).getByRole('button', { name: 'Show approval' }))
   const card = screen.getByRole('region', { name: 'Approval: Insert code cell' })
@@ -76,8 +76,8 @@ it('marks agent completions with the verifying receipt or notes, and Reopen pref
   await waitFor(() => expect(taskItem('Define a transition matrix')).toBeTruthy())
   const title = (name: string) => taskItem(name).querySelector(':scope > button')!
   expect(title('Define a transition matrix').textContent).toBe('✓ Define a transition matrix')
-  expect(title('Define a transition matrix').getAttribute('title')).toBe('Completed by Coding Agent — verified by receipt abcdef12')
-  expect(title('Write notes').getAttribute('title')).toBe('Completed by Coding Agent — verified by notes note-cel, note-cel')
+  expect(title('Define a transition matrix').getAttribute('title')).toBe('Completed by the Assistant — verified by receipt abcdef12')
+  expect(title('Write notes').getAttribute('title')).toBe('Completed by the Assistant — verified by notes note-cel, note-cel')
   expect(title('Owner task').getAttribute('title')).toBeNull()
   fireEvent.click(within(taskItem('Define a transition matrix')).getByRole('button', { name: 'Reopen' }))
   const editor = await screen.findByRole('dialog')
@@ -91,7 +91,7 @@ it('updates overall progress when a run finishes, without a reload', async () =>
   backend(state)
   show()
   await waitFor(() => expect(document.querySelector('.roadmap-title strong')?.textContent).toBe('0%'))
-  await waitFor(() => expect(taskItem('Define a transition matrix').querySelector('.agent-task-status')?.textContent).toBe('Coding Agent working · running'))
+  await waitFor(() => expect(taskItem('Define a transition matrix').querySelector('.agent-task-status')?.textContent).toBe('Assistant working · running'))
   state.tasks = [{ ...state.tasks[0], status: 'completed', accepted: true, accepted_by: 'coding_agent', evidence: [{ summary: 'ok', execution_receipt_id: 'f'.repeat(32) }] }, ...state.tasks.slice(1)]
   state.progress = 25
   state.runs = [coder('t1', 'completed')]

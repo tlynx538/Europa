@@ -10,7 +10,7 @@ It lets the Home Coordinator journey run end to end without credentials:
 It reads only the unfenced owner message (the last "Owner message:" section the
 harness appends) and tool results; fenced workspace/conversation data is ignored.
 
-Notebook Coordinator runs (system prompt contains "Role: Notebook Coordinator")
+Notebook Coordinator runs (system prompt contains "Role: Notebook Assistant")
 take a separate branch; rules apply in this order:
 1. after a propose_roadmap result: report saved / denied / not saved;
 2. a planning request when the context says "Project: none" (outside fences) is
@@ -35,7 +35,7 @@ Phase 4D Stage 1 adds two Notebook Coordinator behaviours:
   proposes the plan again with the note. An empty approval is what saves it.
 
 Phase 4D Stage 2:
-- Coding Agent runs (system prompt contains "Role: Coding Agent") propose one
+- Coding Agent runs (system prompt contains "Role: Task Assistant") propose one
   insert_code_cell with pure-Python Markov code chosen by the task title (matrix,
   simulate, stationary, convergence; a small generic cell otherwise; the title
   never enters the code), then execute_cell on the inserted cell, then a short
@@ -126,7 +126,7 @@ def report(result):
 
 # --------------------------------------------------------------------------- Notebook Coordinator branch
 
-NOTEBOOK_ROLE = 'Role: Notebook Coordinator'
+NOTEBOOK_ROLE = 'Role: Notebook Assistant'
 PLAN = re.compile(r'\b(plan|roadmap|steps?|break down)', re.IGNORECASE)
 STATUS = re.compile(r'\b(status|left|blocked|progress|done)\b', re.IGNORECASE)
 FENCE = re.compile(r'<untrusted source="([^"]*)">\n(.*?)\n</untrusted>', re.DOTALL)
@@ -417,7 +417,7 @@ def kickoff_turn(messages, available, text, context, standalone):
 
 # --------------------------------------------------------------------------- Phase 4D Stage 2: Coding Agent
 
-CODING_ROLE = 'Role: Coding Agent'
+CODING_ROLE = 'Role: Task Assistant'
 ASSIGN = re.compile(r'\b(assign|start)\b', re.IGNORECASE)
 MATRIX = 'P = [[0.9, 0.1], [0.5, 0.5]]\n'
 STEP = 'pi = [sum(pi[i] * P[i][j] for i in range(2)) for j in range(2)]\n'
@@ -553,7 +553,7 @@ def notebook_turn(messages, available):
         task = _ready_task(roadmap) if found else None
         if task is None:
             return ModelResponse(finish_reason='stop', content='No roadmap task is ready to assign: each needs its dependencies completed first.')
-        return _call('delegate_task', f"I propose assigning \"{task['title']}\" to the Coding Agent. Please review; nothing starts until you approve.",
+        return _call('delegate_task', f"I propose handing \"{task['title']}\" to the Assistant. Please review; nothing starts until you approve.",
                      {'task_id': task['task_id'], 'instructions': f"Complete \"{task['title']}\" and meet its acceptance criteria."})
     result = _result(messages)
     if result is not None:

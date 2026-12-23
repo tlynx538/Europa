@@ -45,7 +45,7 @@ EMPTY_REPLY = ('Your reply was empty. A response is required. '
 # A coordinator turn that says it is drafting a roadmap, without calling propose_roadmap,
 # saves nothing and never assigns the Coding Agent. Send it back once.
 PLAN_NUDGE = ('You described a roadmap without calling propose_roadmap, so no plan was saved '
-              'and the Coding Agent was not assigned. Call propose_roadmap now.')
+              'and no task was assigned. Call propose_roadmap now.')
 _PLAN_CLAIM = re.compile(
     r'\b(?:draft(?:ing)?|propos(?:e|ing|ed)|creat(?:e|ing))\b[\s\S]{0,80}\broadmap\b',
     re.IGNORECASE)
@@ -572,7 +572,7 @@ class AgentRuntime:
         blocking = [d for d in task['dependencies'] if tasks[d]['status'] != 'completed']
         if blocking: raise ToolError(f"Task {task_id} depends on unfinished tasks: {', '.join(blocking)}", 'conflict')
         active = self.store.active_child(notebook_id)
-        if active: raise ToolError(f'A Coding Agent run ({active[:8]}) is already active in this notebook', 'conflict')
+        if active: raise ToolError(f'An Assistant task run ({active[:8]}) is already active in this notebook', 'conflict')
         return roadmap, task
 
     async def _start_coding(self, *, operation_id, payload, notebook_id, roadmap_id, task_id, instructions, assigned_by,
@@ -611,7 +611,7 @@ class AgentRuntime:
         def post(task):
             message = app.message_append(conversation, m.MessageCreate(
                 operation_id='assign-' + hashlib.sha256(operation_id.encode()).hexdigest()[:40],
-                content=clip(f'Owner assigned "{task["title"]}" to the Coding Agent.', 4000)), author_role='system/tool')
+                content=clip(f'Owner assigned "{task["title"]}" to the Assistant.', 4000)), author_role='system/tool')
             return message['id']
         try:
             run, _ = await self._start_coding(
@@ -1000,7 +1000,7 @@ class AgentRuntime:
                 return 'done'
             if run['role'] == 'coding_agent' and usage['repairs'] > budget.repairs:
                 await self._record(run, lease, step_idx, call, tool.name, 'rejected',
-                                   {'status': 'policy', 'summary': 'Repair budget exhausted. Stop and report the failure to the Coordinator.'},
+                                   {'status': 'policy', 'summary': 'Repair budget exhausted. Stop and report the failure.'},
                                    version=tool.version, arguments=arguments)
                 return 'done'
             if run['role'] == 'coding_agent':

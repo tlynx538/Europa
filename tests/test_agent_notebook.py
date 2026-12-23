@@ -249,7 +249,7 @@ async def test_notebook_role_cannot_delegate_edit_execute_or_read_other_notebook
     run = await h.ask(conversation, 'Read everything you can')
     # Phase 4D Stage 2: delegate_task is an approval-gated proposal; the owner denies it here.
     assert (await h.settle(run['id']))['state'] == 'waiting_for_approval'
-    assert h.pending_approval(run['id'])['preview']['title'] == "Assign 'Alpha task' to the Coding Agent"
+    assert h.pending_approval(run['id'])['preview']['title'] == 'Assign this task: Alpha task'
     await h.approve(run['id'], 'deny')
     assert (await h.settle(run['id']))['state'] == 'completed'
     results = {c['name']: c for c in h.runtime.store.tool_calls(run['id'])}

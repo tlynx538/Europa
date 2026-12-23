@@ -64,7 +64,7 @@ async function noHorizontalOverflow(page: Page) {
 async function roadmap(page: Page, open: boolean) {
   if (await page.locator('#roadmap').isVisible() !== open) {
     await trigger(page, 'View').click()
-    await page.getByRole('menuitemcheckbox', { name: 'Roadmap panel' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Plan' }).click()
   }
   await expect(page.locator('#roadmap')).toBeVisible({ visible: open })
 }
@@ -93,7 +93,7 @@ test('project browser, project detail and notebook library survive direct refres
   await page.screenshot({ path: screenshot('project-detail.png'), fullPage: true })
   await page.getByRole('link', { name: 'Europa', exact: true }).click()
   await page.getByRole('menubar').getByRole('menuitem', { name: 'File', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Existing catalog notebooks', exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Older notebooks', exact: true }).click()
   await expect(page).toHaveURL(/\/notebooks$/)
   await expect(page.getByRole('link', { name: 'Phase 3F B notebook' })).toBeVisible()
   await page.getByRole('searchbox', { name: 'Search notebooks' }).fill('Phase 3F B notebook')
@@ -184,7 +184,7 @@ test('mobile drawers and zoom-sized viewport do not overflow', async ({ page, re
   await noHorizontalOverflow(page)
   await editorScreenshot(page, 'mobile-editor.png')
   await roadmap(page, !(await page.locator('#roadmap').isVisible()))
-  await expect(page.getByRole('dialog', { name: 'Project and roadmap' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Project and plan' })).toBeVisible()
   await page.keyboard.press('Escape')
   await trigger(page, 'File').click()
   await page.getByRole('menuitem', { name: 'Project settings…' }).click()
