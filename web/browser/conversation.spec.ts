@@ -44,7 +44,7 @@ test('inline cell comment and reply keep the thread readable without native dial
   await page.getByRole('textbox', { name: /Reply · Cell 1/ }).fill('Owner follow-up')
   await card.getByRole('button', { name: 'Post reply' }).click()
   await expect(card.locator('.comment-reply')).toContainText('Owner follow-up')
-  await expect(card.locator('.comment-reply .message-meta')).toContainText('user')
+  await expect(card.locator('.comment-reply .message-meta')).toContainText('You')
   await page.setViewportSize({ width: 390, height: 844 })
   const mobile = await card.boundingBox()
   expect(mobile).not.toBeNull()

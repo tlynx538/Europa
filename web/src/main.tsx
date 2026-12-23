@@ -4,6 +4,7 @@ import CodeMirror from '@uiw/react-codemirror'
 import { keymap } from '@codemirror/view'
 import { Prec } from '@codemirror/state'
 import Markdown from 'react-markdown'
+import { markdownComponents, markdownPlugins } from './AgentText'
 import { python } from '@codemirror/lang-python'
 import { request, type Receipt } from './api'
 import { Outputs } from './Output'
@@ -207,13 +208,13 @@ function App() {
     </section>}
     {canvas.beforeCells}
     {doc?.cells.map((cell, index) => <React.Fragment key={cell.id}><section className={`cell ${selectedCell === cell.id ? 'selected' : ''} ${selectedCell === cell.id && mode === 'edit' ? 'editing' : ''}`} id={`cell-${cell.id}`} tabIndex={0} aria-label={`${cell.cell_type} cell ${index + 1}`} onFocus={event => { if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return; setSelectedCell(cell.id); if (!(event.target as HTMLElement).closest('.cell-actions')) setCellMenu(null) }} onClick={event => { if (!(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return; setSelectedCell(cell.id); if (!(event.target as HTMLElement).closest('.cell-actions')) setCellMenu(null) }}>
-      <div className="cell-row"><div className="cell-gutter">{cell.cell_type === 'code' ? `In [${cell.execution_count ?? ' '}]:` : ''}</div><div className="cell-body">
+      <div className="cell-row"><div className="cell-gutter">{cell.cell_type === 'code' ? `[${cell.execution_count ?? ' '}]` : ''}</div><div className="cell-body">
       <div className="cell-meta">{counts[cell.id] ? <CommentIndicator cell={cell.id} count={counts[cell.id]} /> : null}
         <div className="cell-move" role="group" aria-label={`Reorder cell ${index + 1}`}>
           <button aria-label={`Move cell ${index + 1} up`} title={`Move cell ${index + 1} up`} disabled={busy || nb.active || !!remote || index === 0} onClick={() => void nb.mutate(`/cells/${cell.id}/move`, { index: index - 1 })}><EditorIcon name="up" /></button>
           <button aria-label={`Move cell ${index + 1} down`} title={`Move cell ${index + 1} down`} disabled={busy || nb.active || !!remote || index === doc.cells.length - 1} onClick={() => void nb.mutate(`/cells/${cell.id}/move`, { index: index + 1 })}><EditorIcon name="down" /></button>
         </div>
-        <ActionMenu label={`Cell actions for cell ${index + 1}`} trigger="Cell actions" triggerClassName="cell-actions" modal={false} open={cellMenu === cell.id} onOpenChange={open => { setCellMenu(open ? cell.id : null); if (open) setOpenMenu(null) }} onCloseAutoFocus={event => { if (discussingCell.current) { event.preventDefault(); discussingCell.current = false } }}>
+        <ActionMenu label={`Cell actions for cell ${index + 1}`} trigger={<svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.25" /><circle cx="8" cy="8" r="1.25" /><circle cx="12.5" cy="8" r="1.25" /></svg>} triggerClassName="cell-actions" modal={false} open={cellMenu === cell.id} onOpenChange={open => { setCellMenu(open ? cell.id : null); if (open) setOpenMenu(null) }} onCloseAutoFocus={event => { if (discussingCell.current) { event.preventDefault(); discussingCell.current = false } }}>
           <ActionItem className="menu-row" onSelect={() => { discussingCell.current = true; canvas.discussCell(cell.id) }}>Discuss cell</ActionItem>
           <ActionSeparator className="menu-separator" />
           <ActionItem className="menu-row" disabled={busy || nb.active || !!remote} onSelect={() => void nb.mutate('/cells', { cell_type: 'code', index })}>Insert above</ActionItem>
@@ -231,7 +232,7 @@ function App() {
           { key: 'Mod-Enter', run: () => { if (runnable(cell.id)) void nb.execute(cell.id); return true } },
           { key: 'Mod-s', run: () => { void nb.save(); return true } }, { key: 'Escape', run: view => { view.contentDOM.blur(); setMode('command'); return true } }])),
       ]} editable={!busy} onChange={value => nb.edit(cell.id, value)} /> }
-      {cell.cell_type === 'markdown' && (mode !== 'edit' || selectedCell !== cell.id) && <div className="markdown-preview" onDoubleClick={() => setMode('edit')}><Markdown skipHtml components={{ a: ({ children }) => <span>{children}</span>, img: ({ alt }) => <span>[Image: {alt ?? ''}]</span> }}>{drafts[cell.id] ?? source(cell)}</Markdown></div>}
+      {cell.cell_type === 'markdown' && (mode !== 'edit' || selectedCell !== cell.id) && <div className="markdown-preview" onDoubleClick={() => setMode('edit')}><Markdown skipHtml remarkPlugins={markdownPlugins} components={markdownComponents}>{drafts[cell.id] ?? source(cell)}</Markdown></div>}
       {cell.cell_type === 'code' && !!cell.outputs?.length && <div className="cell-output"><Outputs outputs={cell.outputs} source={source(cell)} /></div>}
       {!cell.metadata.europa && typeof cell.metadata.europa_recovered_output === 'string' && <p className="muted">Historical output copied from conflict receipt {cell.metadata.europa_recovered_output}. Not a fresh execution result.</p>}
       {!!history.cells[cell.id]?.length && <div className="cell-history"><details className="receipt-history cell-receipts" data-history-cell={cell.id}><summary aria-label={`Execution history for cell ${index + 1}`} title={`Execution history for cell ${index + 1}`}><svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{history.cells[cell.id].length}</span><span className="visually-hidden"> execution receipts for cell {index + 1}</span></summary>

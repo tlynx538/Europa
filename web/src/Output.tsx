@@ -1,13 +1,36 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { previewDocument, rasterData } from './renderSafety'
 import { parseControls, WidgetPreview } from './widgetView'
 
 export interface Output { output_type: string; name?: string; text?: string | string[]; traceback?: string[]; data?: Record<string, unknown>; execution_count?: number | null }
 const text = (value: unknown): string => Array.isArray(value) ? value.join('') : typeof value === 'string' ? value : JSON.stringify(value, null, 2) ?? ''
 
+// The sandboxed frame cannot report its height, so a table frame is sized from its row count (its header stays sticky).
+const tableHeight = (markup: string) => {
+  const rows = markup.match(/<tr[\s>]/gi)?.length ?? 0
+  return rows ? Math.min(460, rows * 29 + 26) : undefined
+}
+
+const documentScheme = (): 'light' | 'dark' => getComputedStyle(document.documentElement).colorScheme.includes('dark') ? 'dark' : 'light'
+/** The page's resolved color scheme (the theme setting or, for "system", the OS), kept current. */
+function useScheme() {
+  const [scheme, setScheme] = useState(documentScheme)
+  useEffect(() => {
+    const update = () => setScheme(documentScheme())
+    const observer = new MutationObserver(update)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] })
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    media.addEventListener('change', update)
+    return () => { observer.disconnect(); media.removeEventListener('change', update) }
+  }, [])
+  return scheme
+}
+
 function Markup({ value, kind }: { value: string; kind: 'html' | 'svg' }) {
-  const doc = useMemo(() => previewDocument(value), [value])
-  return <iframe className={`output-${kind}`} title="Isolated notebook output" sandbox="" referrerPolicy="no-referrer" srcDoc={doc} />
+  const scheme = useScheme()
+  const doc = useMemo(() => previewDocument(value, scheme), [value, scheme])
+  const height = kind === 'html' ? tableHeight(value) : undefined
+  return <iframe className={`output-${kind}`} title="Isolated notebook output" sandbox="" referrerPolicy="no-referrer" srcDoc={doc} style={height ? { height } : undefined} />
 }
 
 // Deliberately small static Plotly subset: data only, no Plotly JS, URLs, templates,

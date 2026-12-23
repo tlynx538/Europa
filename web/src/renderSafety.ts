@@ -1,6 +1,12 @@
 import DOMPurify from 'dompurify'
 
-export function previewDocument(markup: string): string {
+const frameColors = {
+  light: '--ink:#1f1e1c;--muted:#6f6c66;--line:#e7e5e0;--head:#ffffff',
+  dark: '--ink:#ecebe8;--muted:#a09d96;--line:#33322f;--head:#212120',
+}
+
+/** An isolated output document. It cannot read the app's tokens, so its colors mirror the theme passed in. */
+export function previewDocument(markup: string, scheme: 'light' | 'dark' = 'light'): string {
   const clean = DOMPurify.sanitize(markup.slice(0, 4_000_000), {
     ALLOWED_TAGS: ['div', 'span', 'p', 'br', 'pre', 'code', 'b', 'strong', 'em', 'i', 'ul', 'ol', 'li',
       'h1', 'h2', 'h3', 'h4', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'caption',
@@ -10,7 +16,7 @@ export function previewDocument(markup: string): string {
     ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
   })
   // A second, opaque-origin boundary plus CSP protects even sanitizer mistakes.
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"><style>body{font:14px system-ui;color:#1e293b;overflow-wrap:anywhere}table{border-collapse:collapse}td,th{padding:6px;border:1px solid #cbd5e1}svg{max-width:100%}</style></head><body>${clean}</body></html>`
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'none'; img-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:${scheme};${frameColors[scheme]}}html,body{background:transparent}body{margin:0;padding:0 2px 2px;font:13px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);overflow-wrap:anywhere}table{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;white-space:nowrap}th,td{padding:5px 12px;border-bottom:1px solid var(--line);text-align:right}th{position:sticky;top:0;background:var(--head);font-weight:600;color:var(--ink)}tbody th{position:static;background:transparent;color:var(--muted);font-weight:500}thead tr:last-child th{border-bottom-color:var(--muted)}td{color:var(--ink)}tbody tr:hover td{background:color-mix(in srgb,var(--ink) 4%,transparent)}p{color:var(--muted);font-size:12px}svg{max-width:100%}</style></head><body>${clean}</body></html>`
 }
 
 // Reject oversized compressed or decoded rasters before assigning a browser URL.

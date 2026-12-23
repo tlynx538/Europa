@@ -22,7 +22,7 @@ export function roadmapPreview(preview: ApprovalPreview): RoadmapPreview | null 
   return { objective: text(preview.objective), rationale: text(preview.rationale), tasks, removed: texts(preview.removed_task_ids), revision, packages: texts(preview.packages) }
 }
 export interface ApprovalView { id: string; tool: string; state: 'pending' | 'approved' | 'denied' | 'expired' | 'invalidated'; digest: string; preview: ApprovalPreview; expires_at: number; created_at?: number; decided_at?: number | null; reason?: string | null }
-export interface ToolCallView { id: string; name: string; state: string; summary: string | null; status: string | null; links: Record<string, string | number | null> | null; data: { notebook_id?: string; notebook_path?: string; project_id?: string; [key: string]: unknown } | null }
+export interface ToolCallView { id: string; name: string; state: string; summary: string | null; status: string | null; links: Record<string, string | number | null> | null; data: { notebook_id?: string; notebook_path?: string; project_id?: string; message_id?: string; request_upload?: boolean; [key: string]: unknown } | null }
 export interface RunView {
   id: string; role: string; state: RunState; conversation_id: string; trigger_message_id: string | null; parent_run_id?: string | null
   notebook_id: string | null; project_id: string | null; provider: string; model: string; error: string | null

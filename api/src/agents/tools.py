@@ -14,7 +14,7 @@ import re
 import time
 from typing import Annotated, Any, Awaitable, Callable
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from application import models as m
 from notebooks.store import NotebookError, source, source_hash
@@ -373,6 +373,8 @@ class AskOwnerArgs(Args):
     questions: list[Annotated[str, Field(min_length=1, max_length=500, pattern=r'\S')]] = Field(
         min_length=1, max_length=6, description='One to six specific questions for the owner')
     preamble: str | None = Field(default=None, max_length=1000, description='One short sentence shown before the questions')
+    request_upload: bool = Field(default=False, description='True only when the owner must add a file that is not in the '
+                                 'notebook folder yet; an upload box is then shown under these questions')
 
 
 def questions_text(args):
@@ -387,7 +389,7 @@ async def ask_owner(ctx, args, _binding):
         operation_id=ctx.operation_id, content=questions_text(args), state='needs_input'), author_role='coordinator')
     count = len(args.questions)
     return {'summary': f"Asked the owner {count} question{'s' if count != 1 else ''}; their answer will arrive as a new message",
-            'data': {'message_id': message['id'], 'questions': count}}
+            'data': {'message_id': message['id'], 'questions': count, 'request_upload': args.request_upload}}
 
 
 # --------------------------------------------------------------------------- Notebook Coordinator
@@ -399,10 +401,12 @@ class PlanTask(Args):
     # Up to 64 characters so any existing task ID (the task-ID pattern) can be reused
     # as a key; bind_roadmap limits keys of *new* tasks to NEW_KEY_MAX characters.
     key: str = Field(pattern=r'^[a-zA-Z0-9_-]{1,64}$',
-                     description='Short key (at most 40 characters) for a new task; reuse an existing task_id to keep that task')
+                     description='Short key (at most 40 characters) for a new task; reuse an existing task_id to keep that task. '
+                                 'Completed tasks stay on the roadmap even when left out. Status is not settable.')
     title: str = Field(min_length=1, max_length=200)
     acceptance_criteria: list[str] = Field(min_length=1, max_length=8)
-    depends_on: list[str] = Field(default_factory=list, max_length=16)
+    depends_on: list[str] = Field(default_factory=list, max_length=16,
+                                  description='Keys of tasks in this proposal or task_ids of the current roadmap')
 
 
 class ProposeRoadmapArgs(Args):
@@ -436,12 +440,19 @@ async def bind_roadmap(ctx, args):
         # A new task's generated ID must not equal another task's ID, including an existing task left out of this plan.
         if len(set(ids.values())) != len(ids) or any(k not in existing and v in existing for k, v in ids.items()):
             raise ToolError('Task keys produce duplicate task IDs; choose different keys', 'invalid')
-        tasks = []
+        # Completed work stays on the roadmap, in its existing order, even when a revision leaves it out.
+        kept = [t for t in existing.values() if t['status'] == 'completed' and t['id'] not in ids.values()]
+        known = {**{t['id']: t['id'] for t in kept}, **ids}
+        tasks = [{k: t[k] for k in m.Task.model_fields if k in t} for t in kept]
         for t in args.tasks:
-            if any(d not in ids for d in t.depends_on): raise ToolError(f'Task {t.key} depends on an unknown key')
+            for d in t.depends_on:
+                if d in known: continue
+                if d in existing:
+                    raise ToolError(f'Task {t.key} depends on {d}, which this revision removes; keep {d} in the plan', 'invalid')
+                raise ToolError(f'Task {t.key} depends on an unknown key {d}', 'invalid')
             old = existing.get(t.key, {})
             task = {'id': ids[t.key], 'title': t.title, 'acceptance_criteria': t.acceptance_criteria,
-                    'parent_id': None, 'dependencies': [ids[d] for d in t.depends_on],
+                    'parent_id': None, 'dependencies': [known[d] for d in t.depends_on],
                     'status': old.get('status', 'pending'), 'explanation': old.get('explanation'),
                     'weight': old.get('weight', 1), 'links': old.get('links') or {'notebook_id': ctx.notebook_id},
                     'evidence': old.get('evidence', []), 'accepted': old.get('accepted', False)}
@@ -456,7 +467,7 @@ async def bind_roadmap(ctx, args):
                 'roadmap_id': current['id'] if current else None,
                 'roadmap_revision': current['revision'] if current else None,
                 'objective': args.objective, 'tasks': tasks, 'packages': packages,
-                'removed': [t for t in existing if t not in ids.values()]}
+                'removed': [t for t in existing if t not in known.values()]}
     return await run_sync(work)
 
 
@@ -532,9 +543,17 @@ async def delegate_task(ctx, args, binding):
 # --------------------------------------------------------------------------- Coding Agent
 
 class InsertCellArgs(Args):
+    """Agent cells always append, so the notebook reads in the order the work ran."""
     source: str = Field(min_length=1, max_length=20000)
     explanation: str = Field(min_length=1, max_length=2000)
-    after_cell_id: str | None = Field(default=None, pattern=r'^[a-zA-Z0-9_-]{1,64}$', description='Insert after this cell; omit to append')
+
+    @model_validator(mode='before')
+    @classmethod
+    def _stored_append(cls, data):
+        # Calls stored before inserts always appended carry after_cell_id: null, which meant append.
+        if isinstance(data, dict) and 'after_cell_id' in data and data['after_cell_id'] is None:
+            return {k: v for k, v in data.items() if k != 'after_cell_id'}
+        return data
 
 
 def _marker(ctx):
@@ -544,14 +563,8 @@ def _marker(ctx):
 def _bind_insert(kind):
     async def bind(ctx, args):
         document = await run_sync(ctx.services.notebooks.open, ctx.notebook_id)
-        cells = document['cells']
-        index = len(cells)
-        if args.after_cell_id:
-            positions = [i for i, c in enumerate(cells) if c['id'] == args.after_cell_id]
-            if not positions: raise ToolError('after_cell_id does not exist', 'conflict')
-            index = positions[0] + 1
         return {'notebook_id': ctx.notebook_id, 'revision': document['metadata']['europa']['revision'],
-                'index': index, 'cell_type': kind, 'source_hash': hashlib.sha256(args.source.encode()).hexdigest()}
+                'index': len(document['cells']), 'cell_type': kind, 'source_hash': hashlib.sha256(args.source.encode()).hexdigest()}
     return bind
 
 
@@ -856,7 +869,9 @@ REGISTRY = {tool.name: tool for tool in [
           ReadOwnNotebookArgs, 'read:notebook', read_own_notebook),
     _tool('read_roadmap', "Read this notebook's project roadmap and task states.", NoArgs, 'read:roadmap', read_roadmap),
     _tool('read_execution', 'Read an execution receipt of this notebook.', ReadExecutionArgs, 'read:notebook', read_execution),
-    _tool('propose_roadmap', 'Propose a new or revised roadmap for this notebook. Requires owner approval.',
+    _tool('propose_roadmap', 'Propose a new or revised roadmap for this notebook. Requires owner approval. '
+          'In a revision, completed tasks stay on the roadmap even when left out, and depends_on may name a key in this '
+          'proposal or any task_id of the current roadmap. Task status is not settable; kept tasks keep theirs.',
           ProposeRoadmapArgs, 'propose:roadmap', propose_roadmap, approval=True, idempotency='operation_id',
           bind=bind_roadmap, preview=preview_roadmap, reconcile=reconcile_roadmap),
     _tool('ask_owner', 'Post 1-6 numbered questions for the owner (marked "Needs your input") when information is missing. '
@@ -866,10 +881,10 @@ REGISTRY = {tool.name: tool for tool in [
           'Requires owner approval.',
           DelegateArgs, 'delegate', delegate_task, approval=True, idempotency='operation_id',
           bind=bind_delegate, preview=preview_delegate),
-    _tool('insert_code_cell', 'Propose inserting a code cell. Requires owner approval. Does not run it.',
+    _tool('insert_code_cell', 'Propose appending a code cell at the end of the notebook. Requires owner approval. Does not run it.',
           InsertCellArgs, 'edit:notebook', insert_cell, approval=True, idempotency='marker',
           bind=_bind_insert('code'), preview=preview_insert, reconcile=reconcile_insert),
-    _tool('insert_markdown_cell', 'Propose inserting a Markdown cell. Requires owner approval.',
+    _tool('insert_markdown_cell', 'Propose appending a Markdown cell at the end of the notebook. Requires owner approval.',
           InsertCellArgs, 'edit:notebook', insert_cell, approval=True, idempotency='marker',
           bind=_bind_insert('markdown'), preview=preview_insert, reconcile=reconcile_insert),
     _tool('replace_cell_source', 'Propose replacing the source of one cell. Requires owner approval.',

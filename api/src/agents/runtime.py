@@ -102,6 +102,13 @@ def _public(result):
     return {k: result[k] for k in ('status', 'summary', 'links') if k in result}
 
 
+def invalid_arguments(exc):
+    """One line per field (`tasks.0.status: extra field not allowed`), without pydantic URLs or input echoes."""
+    if not isinstance(exc, ValidationError): return str(exc)
+    return '\n'.join(f"{'.'.join(map(str, e['loc'])) or 'arguments'}: "
+                     + ('extra field not allowed' if e['type'] == 'extra_forbidden' else e['msg']) for e in exc.errors())
+
+
 class AgentRuntime:
     def __init__(self, services, provider, *, policy=None, max_concurrent=MAX_CONCURRENT_RUNS,
                  approval_ttl=APPROVAL_TTL_SECONDS, model_timeout=120.0, poll_interval=0.5, auto_continue=True):
@@ -909,7 +916,7 @@ class AgentRuntime:
             if not isinstance(raw, dict): raise ValueError('arguments must be an object')
             args = tool.args.model_validate(raw)
         except (ValueError, ValidationError) as exc:
-            detail = clip(str(exc), 1500)
+            detail = clip(invalid_arguments(exc), 1500)
             await self._record(run, lease, step_idx, call, tool.name, 'rejected', {'status': 'invalid', 'summary': f'Invalid arguments: {detail}'},
                                version=tool.version)
             return 'done'

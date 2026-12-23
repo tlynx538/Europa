@@ -9,7 +9,7 @@ import { ConversationComposer, clearSentDraft, type CellReference } from './Conv
 import { InlineCommentComposer, clearSentCommentDraft } from './InlineCommentComposer'
 import { activeRunStates, agentStatus, assignTask, cancelRun, pendingAgent, retryAgent, scopes, startRun, terminalRunStates, unknownOutcome, type RunView } from './agentApi'
 import { AgentRunPanel, activityLine, linkedCell, toolLabel, useAgentRuns } from './AgentRun'
-import { AgentText } from './AgentText'
+import { AgentText, roleName } from './AgentText'
 import { NotebookThread, RunWorkLog, ThreadMessageBody, WorkingLine, type ThreadItem } from './NotebookThread'
 import type { Output } from './Output'
 import { consumeKickoffFocus, editingCell, kickoffFocusPending, openQuestion } from './kickoffFocus'
@@ -17,18 +17,20 @@ import { consumeKickoffFocus, editingCell, kickoffFocusPending, openQuestion } f
 const askKey = 'europa.agent.ask'
 const CELL_CHANGES = ['insert_code_cell', 'insert_markdown_cell', 'replace_cell_source', 'execute_cell']
 
-/** Saves a file (such as a dataset) into the notebook's own folder. Never replaces an existing file. */
+/** Saves a file (such as a dataset) into the notebook's own folder. Never replaces an existing file.
+ * After a successful upload only the saved status line remains. */
 function DatasetUpload({ notebookId }: { notebookId: string }) {
-  const [status, setStatus] = useState(''), [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState(''), [busy, setBusy] = useState(false), [saved, setSaved] = useState(false)
   const upload = async (file: File) => {
     setBusy(true); setStatus('')
     try {
       const response = await fetch(`/api/workspace/notebooks/${encodeURIComponent(notebookId)}/files/${encodeURIComponent(file.name)}`,
         { method: 'PUT', body: file, headers: { 'Content-Type': 'application/octet-stream' } })
       if (!response.ok) throw new Error((await response.json().catch(() => ({}))).detail ?? response.statusText)
-      setStatus(`Saved ${file.name} in the notebook folder. Reply with its name.`)
+      setStatus(`Saved ${file.name} in the notebook folder. Reply with its name.`); setSaved(true)
     } catch (e) { setStatus(`Upload failed: ${e instanceof Error ? e.message : String(e)}`) } finally { setBusy(false) }
   }
+  if (saved) return <div className="dataset-upload"><p role="status">{status}</p></div>
   return <div className="dataset-upload"><label>Upload a file to this notebook's folder <input type="file" disabled={busy}
     onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = '' }} /></label>
     {status && <p role="status">{status}</p>}</div>
@@ -55,7 +57,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   const [contextNotice, setContextNotice] = useState('')
   const [messagesLoaded, setMessagesLoaded] = useState(false)
   const [editing, setEditing] = useState<{ roadmap: RecordData<Roadmap>; task: Task; newTask: boolean } | null>(null)
-  const [taskFilter, setTaskFilter] = useState<string | null>(null)
+  const [taskFilter, setTaskFilter] = useState<string | null>(null), [expandedTask, setExpandedTask] = useState<string | null>(null)
   const generation = useRef(0), locked = useRef(false)
   const composerShell = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -244,6 +246,8 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     return run.trigger_message_id
   }
   const question = agentEnabled ? openQuestion(messages) : null
+  // The upload box belongs only to a question whose ask_owner call requested an upload.
+  const uploadAsked = !!question && runs.some(r => r.tool_calls.some(c => c.name === 'ask_owner' && c.data?.message_id === question.id && c.data?.request_upload === true))
   // Cell-changing approvals wait for the owner's drafts and the bound revision (see ApprovalCard).
   const editGuard = { drafts: draftCells.length > 0, revision }
   // ---------------------------------------------------------------- Owner assignment to the Coding Agent (Phase 4D)
@@ -307,7 +311,18 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
       if (!editingCell()) document.querySelector<HTMLTextAreaElement>('.message-composer textarea')?.focus({ preventScroll: true })
     })
   }, [notebookId, question?.id, messagesLoaded])
-  const workLog = (r: RunView) => <RunWorkLog runId={r.id} label={toolLabel} />
+  // One "Worked on" log per turn: every run anchored at the same message (and its child runs) joins the first one's log.
+  const turns = useMemo(() => {
+    const first = new Map<string | null, string>(), turn = new Map<string, string>()
+    for (const r of runs) if (!r.parent_run_id) {
+      const anchor = runAnchor(r)
+      if (!first.has(anchor)) first.set(anchor, r.id)
+      turn.set(r.id, first.get(anchor)!)
+    }
+    for (const r of runs) if (r.parent_run_id) turn.set(r.id, turn.get(r.parent_run_id) ?? r.id)
+    return turn
+  }, [runs, messages])
+  const workLog = (r: RunView) => turns.get(r.id) === r.id ? <RunWorkLog runId={r.id} label={toolLabel} /> : null
   const runPanels = (message: RecordData<Message>) => {
     const own = runs.filter(r => !r.parent_run_id && runAnchor(r) === message.id)
     return own.length > 0 && <div className="agent-stream">{own.map(r => <AgentRunPanel key={r.id} run={r} onChanged={runsChanged}
@@ -349,8 +364,21 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     }
     return out
   }
-  const messageArticle = (m: RecordData<Message>, scope?: string) => <article data-author={m.data.author_role} data-needs-input={m.data.state === 'needs_input' ? 'true' : undefined} className={`message ${m.data.parent_id ? 'reply' : ''}`} id={`message-${m.id}`} key={m.id}><div className="message-meta"><strong>{m.data.author_role}{m.data.state === 'needs_input' && m.data.author_role !== 'coordinator' ? ' · Needs input' : ''}</strong><time dateTime={new Date(m.created_at * 1000).toISOString()} title={new Date(m.created_at * 1000).toLocaleString()}>{new Date(m.created_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time></div>{scope && <small>{scope}</small>}{m.data.cell_id && <small>{cellLabel(m.data.cell_id)} reference{!cells.some(c => c.id === m.data.cell_id) ? ' · historical missing cell' : ''}</small>}{m.data.parent_id && <a href={`#message-${m.data.parent_id}`}>In reply to message</a>}<AgentText author={m.data.author_role} content={m.data.content} body={<ThreadMessageBody id={m.id} author={m.data.author_role} />} source={cells.find(c => c.id === m.data.cell_id)?.source} outputs={cells.find(c => c.id === m.data.cell_id)?.outputs} />{question?.id === m.id && notebookId && <DatasetUpload notebookId={notebookId} />}<button onClick={() => setReply(m.id)}>Reply to message</button></article>
-  const commentMeta = (record: RecordData<Comment>) => <div className="message-meta"><strong>{record.data.author_role}</strong><time dateTime={new Date(record.created_at * 1000).toISOString()} title={new Date(record.created_at * 1000).toLocaleString()}>{new Date(record.created_at * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time></div>
+  const timeOf = (createdAt: number) => <time dateTime={new Date(createdAt * 1000).toISOString()} title={new Date(createdAt * 1000).toLocaleString()}>{new Date(createdAt * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}</time>
+  const messageArticle = (m: RecordData<Message>, scope?: string) => {
+    const author = m.data.author_role, needsInput = m.data.state === 'needs_input'
+    const cell = cells.find(c => c.id === m.data.cell_id)
+    return <article data-author={author} data-needs-input={needsInput ? 'true' : undefined} className={`message ${m.data.parent_id ? 'reply' : ''}`} id={`message-${m.id}`} key={m.id}>
+      <div className="message-meta"><strong>{roleName(author)}{needsInput && author !== 'coordinator' ? ' · Needs input' : ''}</strong>{timeOf(m.created_at)}{needsInput && author === 'coordinator' && <span className="needs-input-marker">Needs your input</span>}</div>
+      {scope && <small>{scope}</small>}
+      {m.data.cell_id && <small>{cellLabel(m.data.cell_id)} reference{!cell ? ' · historical missing cell' : ''}</small>}
+      {m.data.parent_id && <a href={`#message-${m.data.parent_id}`}>In reply to message</a>}
+      <AgentText author={author} content={m.data.content} body={<ThreadMessageBody id={m.id} author={author} />} source={cell?.source} outputs={cell?.outputs} />
+      {uploadAsked && question?.id === m.id && notebookId && <DatasetUpload notebookId={notebookId} />}
+      <div className="message-actions"><button type="button" className="message-action" aria-label="Reply to message" onClick={() => setReply(m.id)}>Reply</button></div>
+    </article>
+  }
+  const commentMeta = (record: RecordData<Comment>) => <div className="message-meta"><strong>{roleName(record.data.author_role)}</strong>{timeOf(record.created_at)}</div>
   const commentView = (root: RecordData<Comment>) => <article className="message cell-comment" tabIndex={-1} data-comment-cell={root.data.cell_id} key={root.id}>
     <div className="comment-anchor"><button disabled={root.data.anchor_status === 'orphaned' || !cells.some(c => c.id === root.data.cell_id)} onClick={() => void jump(notebookId, root.data.cell_id)}>{cellLabel(root.data.cell_id)} · <span className={`badge ${root.data.anchor_status}`}>{root.data.anchor_status === 'orphaned' ? 'Missing cell' : root.data.anchor_status}</span></button>{commentMeta(root)}</div><p>{root.data.content}</p>
     <div className="comment-actions"><strong>{root.data.resolved ? 'Resolved' : 'Open'}</strong><button disabled={busy || pending} onClick={() => void run(async () => { await change(`/comments/${root.id}`, 'PATCH', { revision: root.revision, resolved: !root.data.resolved }); await refreshComments() })}>{root.data.resolved ? 'Reopen' : 'Resolve'}</button><button disabled={busy || pending || !member} onClick={() => openComment(root.data.cell_id, root.id)}>Reply to comment</button></div>
@@ -377,42 +405,59 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
       {stream(projection.orphanMessages, 'Missing cell reference · historical message')}
       {stream(projection.orphanPlacement, 'Missing placement cell · historical message')}
       {projection.orphanComments.length > 0 && <section aria-label="Comments on missing cells"><h3>Comments on missing cells</h3>{projection.orphanComments.map(commentView)}</section>}
-      {legacy.length > 0 && <section className="legacy-history" aria-label="Historical notebook conversations"><h3>Historical notebook conversations · read-only</h3>{legacy.map(({ conversation: thread, messages: history }) => <div key={thread.id}><h4>{thread.data.title} · {thread.id}</h4>{history.filter(m => (!m.notebook_id || m.notebook_id === notebookId) && (!m.data.notebook_id || m.data.notebook_id === notebookId)).map(m => <article className="message" data-author={m.data.author_role} key={m.id}><strong>{m.data.author_role}</strong><small> · {m.id}</small>{m.data.cell_id && <small> · {cellLabel(m.data.cell_id)}{!cells.some(c => c.id === m.data.cell_id) ? ' · Missing cell reference' : ''}</small>}<p>{m.data.content}</p></article>)}</div>)}</section>}
+      {legacy.length > 0 && <section className="legacy-history" aria-label="Historical notebook conversations"><h3>Historical notebook conversations · read-only</h3>{legacy.map(({ conversation: thread, messages: history }) => <div key={thread.id}><h4>{thread.data.title} · {thread.id}</h4>{history.filter(m => (!m.notebook_id || m.notebook_id === notebookId) && (!m.data.notebook_id || m.data.notebook_id === notebookId)).map(m => <article className="message" data-author={m.data.author_role} key={m.id}><strong>{roleName(m.data.author_role)}</strong><small> · {m.id}</small>{m.data.cell_id && <small> · {cellLabel(m.data.cell_id)}{!cells.some(c => c.id === m.data.cell_id) ? ' · Missing cell reference' : ''}</small>}<p>{m.data.content}</p></article>)}</div>)}</section>}
 
       {error && <p role="alert" className="alert">{error}</p>}{pending && <div className="alert"><p>An operation has an unknown outcome. Retry the identical operation safely; no new operation ID will be created.</p><button disabled={busy || retryWaiting} onClick={() => void run(retryPending, pendingMutation()?.path !== `/conversations/${conversation?.id}/messages`)}>Retry pending operation</button></div>}
     </section>,
     composer: notebookId ? <div className="composer-shell" ref={composerShell}>{!conversation && <div className="composer-status" role={canonicalError ? 'alert' : 'status'}>{canonicalError ? <>Conversation unavailable. <button onClick={retryCanonical}>Retry conversation</button></> : 'Loading conversation…'}</div>}
-      {conversation && agentEnabled && <label className="agent-ask"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(askKey, event.target.checked ? '1' : '0') }} />Ask Coordinator</label>}
       {conversation && agentEnabled && runUnknown && <p role="alert" className="agent-warning agent-stream-alert">{UNKNOWN_START} <button type="button" disabled={runBusy} onClick={() => void retryRun()}>Retry</button></p>}
       {conversation && agentEnabled && (runError || runsError) && <p role="alert" className="agent-error agent-stream-alert">{runError || runsError}</p>}
       {conversation && working && <WorkingLine />}
-      {conversation && <ConversationComposer key={`${notebookId}.${conversation.id}`} stop={activeRun ? { busy: stoppingAgent, onStop: stopActive } : null} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
+      {conversation && <ConversationComposer key={`${notebookId}.${conversation.id}`} stop={activeRun ? { busy: stoppingAgent, onStop: stopActive } : null}
+        tools={agentEnabled && <label className="agent-ask" title="Send your message to the Coordinator as well"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(askKey, event.target.checked ? '1' : '0') }} />Ask Coordinator</label>} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
 
   }
-  return <div className="workspace">{renderNotebook && <NotebookThread items={threadItems} runs={runs} activity={working} onCancel={stopActive}>{renderNotebook(canvas)}</NotebookThread>}{contextNotice && <HeaderSlot><small className="context-note">{contextNotice}</small></HeaderSlot>}<SidePanel side="left"><h2>Roadmap</h2>
+  return <div className="workspace">{renderNotebook && <NotebookThread items={threadItems} runs={runs} activity={working} turns={turns} onCancel={stopActive}>{renderNotebook(canvas)}</NotebookThread>}{contextNotice && <HeaderSlot><small className="context-note">{contextNotice}</small></HeaderSlot>}<SidePanel side="left"><h2>Roadmap</h2>
       {error && <p role="alert" className="alert">{error}</p>}
       {pending && <div className="alert"><p>An operation has an unknown outcome. Retry the identical operation safely; no new operation ID will be created.</p><button disabled={busy || retryWaiting} onClick={() => void run(retryPending, pendingMutation()?.path !== `/conversations/${conversation?.id}/messages`)}>Retry pending operation</button></div>}
       {!project && <div className="roadmap-empty"><p className="muted">Link this notebook to a project to plan work.</p><button onClick={panels.openSettings}>Open Project settings</button></div>}
       {project && <>
          {roadmaps.length === 0 && <div className="roadmap-empty"><p className="muted">No roadmap yet. Create a plan with its first task in Project settings.</p><button onClick={panels.openSettings}>Open Project settings</button></div>}
-         {roadmaps.map(r => <section className="roadmap" key={r.id}><div className="roadmap-title"><h3>{r.data.objective}</h3><strong>{r.data.progress}%</strong></div><div className="progress-label">{r.data.overall_display?.label ?? 'Overall progress'}</div><progress aria-label="Overall project progress" max="100" value={r.data.progress} />
-           <h3>Tasks</h3><ol>{r.data.tasks.map((task, index) => <li className={`task ${task.display.compact ? 'compact' : ''} ${task.status}`} key={task.id}>
-             <button title={verifiedBy(task)} onClick={() => { setTaskFilter(task.id); void jump(task.links.notebook_id, task.links.cell_id) }}>{task.display.checkmark ? '✓ ' : ''}{task.title}</button><span className={`task-state ${task.status}`}>{task.status === 'pending' ? 'upcoming' : task.status === 'in_progress' ? 'current' : task.status.replace('_', ' ')}</span>
-             {task.display.show_progress && task.status === 'in_progress' && <><span className="task-percent">{task.progress}%</span><progress aria-label={`${task.title} progress`} max="100" value={task.progress} /></>}
-            {taskAgentStatus(r, task)}
-            {task.explanation && task.status !== 'blocked' && <p>{task.explanation}</p>}
-            {task.status === 'blocked' && !agentEnabled && task.explanation && <p>{task.explanation}</p>}
-            {task.status === 'completed' && <button type="button" className="task-reopen" disabled={busy || pending} onClick={() => setEditing({ roadmap: r, task: { ...rawTask(task), status: 'in_progress', accepted: false }, newTask: false })}>Reopen</button>}
-            {agentEnabled && (() => { const reason = assignBlocked(r, task); return <span className="agent-assign-wrap" title={reason ?? 'Assign this task to the Coding Agent'}>
-              <button type="button" className="agent-assign" disabled={!!reason || assigning || busy || pending} aria-describedby={reason ? `assign-reason-${task.id}` : undefined} onClick={() => void assign(r, task)}>Assign to Coding Agent</button>
-              {reason && <span id={`assign-reason-${task.id}`} className="visually-hidden">{reason}</span>}</span> })()}
-            <details><summary>Task details</summary><ul>{task.acceptance_criteria.map((c, i) => <li key={i}>{c}</li>)}</ul>{task.evidence.map((e, i) => <p key={i}>{e.summary}</p>)}
-              <button disabled={busy || pending} onClick={() => setEditing({ roadmap: r, task: rawTask(task), newTask: false })}>Edit task</button>
-              <button disabled={busy || pending || index === 0} onClick={() => void run(async () => { const tasks = r.data.tasks.map(rawTask); [tasks[index - 1], tasks[index]] = [tasks[index], tasks[index - 1]]; await change(`/roadmaps/${r.id}`, 'PUT', { revision: r.revision, objective: r.data.objective, tasks }); await loadProject(project.id) })}>Move task up</button>
-              <button disabled={busy || pending} onClick={() => { if (confirm('Remove task from the current plan? Historical versions are retained.')) void run(async () => { await change(`/roadmaps/${r.id}`, 'PUT', { revision: r.revision, objective: r.data.objective, tasks: r.data.tasks.filter(t => t.id !== task.id).map(rawTask) }); await loadProject(project.id) }) }}>Remove task</button>
-            </details>
-          </li>)}</ol><div className="roadmap-actions"><button disabled={busy || pending} onClick={() => { setEditing({ roadmap: r, task: blankTask(), newTask: true }) }}>Add task</button>
-          <button disabled={busy || pending} onClick={() => void run(async () => { const objective = prompt('Roadmap objective', r.data.objective)?.trim(); if (!objective) return; await change(`/roadmaps/${r.id}`, 'PUT', { revision: r.revision, objective, tasks: r.data.tasks.map(rawTask) }); await loadProject(project.id) })}>Edit objective</button></div>
+         {roadmaps.map(r => <section className="roadmap" key={r.id}>
+           <div className="roadmap-title"><h3 title={r.data.objective}>{r.data.objective}</h3>
+             <div className="roadmap-progress-row"><span>{r.data.tasks.filter(t => t.status === 'completed').length} of {r.data.tasks.length} tasks</span><strong>{r.data.progress}%</strong></div></div>
+           <progress aria-label="Overall project progress" max="100" value={r.data.progress} />
+           <h3 className="visually-hidden">Tasks</h3>
+           <ol className="roadmap-tasks">{r.data.tasks.map((task, index) => {
+             const reason = agentEnabled ? assignBlocked(r, task) : null, open = expandedTask === task.id
+             return <li className={`task ${task.status}`} key={task.id}>
+               <button className="task-title" title={verifiedBy(task)} aria-expanded={open} onClick={() => { setTaskFilter(task.id); setExpandedTask(open ? null : task.id); void jump(task.links.notebook_id, task.links.cell_id) }}>{task.display.checkmark && <span className="visually-hidden">✓ </span>}{task.title}</button>
+               <div className="task-meta"><span className={`task-state ${task.status}`}>{task.status === 'pending' ? 'upcoming' : task.status === 'in_progress' ? 'current' : task.status.replace('_', ' ')}</span>
+                 {task.display.show_progress && task.status === 'in_progress' && <span className="task-percent">{task.progress}%</span>}</div>
+               {task.display.show_progress && task.status === 'in_progress' && <progress aria-label={`${task.title} progress`} max="100" value={task.progress} />}
+               {taskAgentStatus(r, task)}
+               {task.explanation && task.status !== 'blocked' && <p>{task.explanation}</p>}
+               {task.status === 'blocked' && !agentEnabled && task.explanation && <p>{task.explanation}</p>}
+               {agentEnabled && <span className="agent-assign-wrap" title={reason ?? 'Assign this task to the Coding Agent'}>
+                 <button type="button" className="agent-assign" disabled={!!reason || assigning || busy || pending} aria-describedby={reason ? `assign-reason-${task.id}` : undefined} onClick={() => void assign(r, task)}>Assign to Coding Agent</button></span>}
+               <details className="task-details" open={open} onToggle={event => { const opened = event.currentTarget.open; setExpandedTask(current => opened ? task.id : current === task.id ? null : current) }}>
+                 <summary aria-label="Task details" title="Task details"><svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.25" /><circle cx="8" cy="8" r="1.25" /><circle cx="12.5" cy="8" r="1.25" /></svg>Task details</summary>
+                 <div className="task-details-body">
+                   {task.acceptance_criteria.length > 0 && <ul aria-label="Acceptance criteria">{task.acceptance_criteria.map((c, i) => <li key={i}>{c}</li>)}</ul>}
+                   {task.evidence.map((e, i) => <p key={i}>{e.summary}</p>)}
+                   {reason && <p id={`assign-reason-${task.id}`} className="task-assign-reason">{reason}</p>}
+                   <div className="task-actions">
+                     {task.status === 'completed' && <button type="button" className="task-reopen" disabled={busy || pending} onClick={() => setEditing({ roadmap: r, task: { ...rawTask(task), status: 'in_progress', accepted: false }, newTask: false })}>Reopen</button>}
+                     <button disabled={busy || pending} onClick={() => setEditing({ roadmap: r, task: rawTask(task), newTask: false })}>Edit task</button>
+                     <button disabled={busy || pending || index === 0} onClick={() => void run(async () => { const tasks = r.data.tasks.map(rawTask); [tasks[index - 1], tasks[index]] = [tasks[index], tasks[index - 1]]; await change(`/roadmaps/${r.id}`, 'PUT', { revision: r.revision, objective: r.data.objective, tasks }); await loadProject(project.id) })}>Move task up</button>
+                     <button className="task-remove" disabled={busy || pending} onClick={() => { if (confirm('Remove task from the current plan? Historical versions are retained.')) void run(async () => { await change(`/roadmaps/${r.id}`, 'PUT', { revision: r.revision, objective: r.data.objective, tasks: r.data.tasks.filter(t => t.id !== task.id).map(rawTask) }); await loadProject(project.id) }) }}>Remove task</button>
+                   </div>
+                 </div>
+               </details>
+             </li>
+           })}</ol>
+           <div className="roadmap-actions"><button disabled={busy || pending} onClick={() => { setEditing({ roadmap: r, task: blankTask(), newTask: true }) }}>Add task</button>
+             <button disabled={busy || pending} onClick={() => void run(async () => { const objective = prompt('Roadmap objective', r.data.objective)?.trim(); if (!objective) return; await change(`/roadmaps/${r.id}`, 'PUT', { revision: r.revision, objective, tasks: r.data.tasks.map(rawTask) }); await loadProject(project.id) })}>Edit objective</button></div>
         </section>)}
       </>}
       {project && <>

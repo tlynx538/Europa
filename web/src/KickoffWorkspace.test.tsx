@@ -55,7 +55,7 @@ it('marks Coordinator questions with a Needs your input badge, keeps user render
   expect(question.dataset.author).toBe('coordinator')
   expect(question.dataset.needsInput).toBe('true')
   expect(question.querySelector('.needs-input-badge')).toBeNull()
-  expect(question.querySelector('strong')?.textContent).toBe('coordinator')
+  expect(question.querySelector('strong')?.textContent).toBe('Coordinator')
   const rendered = question.querySelector('.message-markdown')
   expect(rendered?.querySelectorAll('li')).toHaveLength(3)
   expect(rendered?.textContent).toContain('Before we start on the Markov chain, a few questions:')
@@ -67,12 +67,24 @@ it('marks Coordinator questions with a Needs your input badge, keeps user render
   expect(screen.getByText('Ask the owner')).toBeTruthy()
   // Owner messages keep the existing plain text marker and no badge.
   const mine = document.getElementById('message-mine')!
-  expect(mine.querySelector('strong')?.textContent).toBe('user · Needs input')
+  expect(mine.querySelector('strong')?.textContent).toBe('You · Needs input')
   expect(mine.querySelector('.needs-input-badge')).toBeNull()
   expect(document.getElementById('message-origin')!.querySelector('.needs-input-badge')).toBeNull()
 })
 
-it('uploads a file under an open coordinator question and does not replace an existing name in the request', async () => {
+const askedForUpload = (request_upload: boolean) => ({ ...kickoffRun('completed', false), tool_calls: [{ id: 't1', name: 'ask_owner', state: 'succeeded',
+  summary: 'Asked the owner 3 questions', status: 'ok', links: null, data: { message_id: 'asked', request_upload } }] })
+
+it('shows no upload box under a question that did not ask for an upload', async () => {
+  backend({ runs: [askedForUpload(false)] })
+  view()
+  await waitFor(async () => expect((await composer()).placeholder).toBe("Answer the Coordinator's questions…"))
+  await screen.findByText('Ask the owner')  // the run's ask_owner call has loaded
+  expect(document.getElementById('message-asked')).toBeTruthy()
+  expect(document.querySelector('input[type="file"]')).toBeNull()
+})
+
+it('uploads a file under a question that asked for one, then keeps only the saved line, and does not replace an existing name in the request', async () => {
   const calls: { url: string; method: string }[] = []
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, method: init?.method ?? 'GET' })
@@ -80,7 +92,7 @@ it('uploads a file under an open coordinator question and does not replace an ex
     if (url === '/api/agent/status') return reply({ enabled: true, provider: 'demo', model: null, reason: null })
     if (url === '/api/notebooks/first/conversation') return reply({ id: 'canonical', notebook_id: 'first', revision: 1, data: { title: 'Notebook conversation' } })
     if (url.startsWith('/api/conversations/canonical/messages')) return reply({ items: [origin, asked], next_cursor: null })
-    if (url.startsWith('/api/agent/runs?')) return reply({ items: [] })
+    if (url.startsWith('/api/agent/runs?')) return reply({ items: [askedForUpload(true)] })
     if (init?.method === 'PUT') return reply({ path: 'Churn/telco.csv', name: 'telco.csv', size: 3 }, 201)
     return reply({ items: [], next_cursor: null })
   }))
@@ -90,6 +102,7 @@ it('uploads a file under an open coordinator question and does not replace an ex
   expect(document.getElementById('message-origin')?.querySelector('input[type="file"]')).toBeNull()
   fireEvent.change(input, { target: { files: [new File(['a,b'], 'telco.csv', { type: 'text/csv' })] } })
   expect(await screen.findByText('Saved telco.csv in the notebook folder. Reply with its name.')).toBeTruthy()
+  expect(document.querySelector('input[type="file"]')).toBeNull()
   expect(calls).toContainEqual({ url: '/api/workspace/notebooks/first/files/telco.csv', method: 'PUT' })
 })
 
