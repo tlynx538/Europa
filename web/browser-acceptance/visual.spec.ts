@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '../browserFixtures'
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-const dir = join(process.env.EUROPA_CAPTURE_ROOT || resolve('../docs/screenshots/phase3h/final'), 'ui')
+const dir = join(process.env.EUROPA_CAPTURE_ROOT || resolve('../docs/engineering/screenshots/phase3h/final'), 'ui')
 async function capture(page: Page, name: string) {
   mkdirSync(dir, { recursive: true }); await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: join(dir, name + '.png'), fullPage: true, animations: 'disabled' })

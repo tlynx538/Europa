@@ -676,7 +676,7 @@ def test_untrusted_mime_preserved_with_rendering_contract(state,mime,value):
     saved=nb.save(nid,2,doc)
     assert saved['cells'][0]['outputs'][0]['data'][mime]==value
     from pathlib import Path
-    contract=(Path(__file__).parents[1]/'docs/phase3b-safety-review.md').read_text()
+    contract=(Path(__file__).parents[1]/'docs/engineering/phase3b-safety-review.md').read_text()
     assert 'Never execute output-provided JavaScript' in contract
 
 

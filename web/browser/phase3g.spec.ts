@@ -4,7 +4,7 @@ import { resolve, join } from 'node:path'
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/phase3g.json', import.meta.url), 'utf8')) as Record<string, string>
 
 const api = `http://127.0.0.1:${process.env.EUROPA_TEST_PORT || '18000'}/api`
-const output = process.env.EUROPA_CAPTURE_ROOT ? resolve(process.env.EUROPA_CAPTURE_ROOT, 'notebook') : resolve(process.cwd(), '../docs/screenshots/phase3g', process.env.EUROPA_PHASE3G_CAPTURE || 'after')
+const output = process.env.EUROPA_CAPTURE_ROOT ? resolve(process.env.EUROPA_CAPTURE_ROOT, 'notebook') : resolve(process.cwd(), '../docs/engineering/screenshots/phase3g', process.env.EUROPA_PHASE3G_CAPTURE || 'after')
 const toolbar = (page: Page) => page.getByRole('toolbar', { name: 'Notebook commands' })
 type Receipt = { execution_id: string; cell_id: string; state: string; result?: { status: string } }
 

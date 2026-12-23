@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { findSessionRow, waitForSessionState } from '../browserSessionNavigation'
 
-const captureRoot = process.env.EUROPA_CAPTURE_ROOT || resolve('../docs/screenshots/phase3h/final')
+const captureRoot = process.env.EUROPA_CAPTURE_ROOT || resolve('../docs/engineering/screenshots/phase3h/final')
 async function capture(page: Page, name: string) {
   const dir = join(captureRoot, 'acceptance'); mkdirSync(dir, { recursive: true })
   await page.evaluate(() => document.fonts.ready)

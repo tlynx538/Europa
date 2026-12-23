@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Using Europa — Europa docs</title>
+<meta name="description" content="How to use Europa: Home, files, notebooks, packages, accounts, and working with the Assistant.">
+<link rel="canonical" href="https://europa.vjaiwantx.co/docs/using/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Europa">
+<meta property="og:title" content="Using Europa — Europa docs">
+<meta property="og:description" content="How to use Europa: Home, files, notebooks, packages, accounts, and working with the Assistant.">
+<meta property="og:url" content="https://europa.vjaiwantx.co/docs/using/">
+<meta property="og:image" content="https://europa.vjaiwantx.co/assets/screens/home-dark.png">
+<meta name="theme-color" content="#1a1a19">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,300..600;1,300..400&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="/assets/site.css">
+<script>try{if(localStorage.getItem('europa.site.theme')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<script src="/assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="currentColor"/><g fill="none" stroke="var(--bg)" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 12.5c6 2.6 15 3 25 -.4"/><path d="M3.5 19.5c8 1.8 17 1.4 25-2.6"/><path d="M11 4c3 9 3.2 16.5 0 24"/></g></svg><span>Europa</span></a>
+    <nav class="site-nav" id="site-nav" aria-label="Main">
+      <a href="/docs/" aria-current="page">Docs</a>
+      <a href="/docs/install/">Install</a>
+      <a href="/docs/assistant/">Assistant</a>
+      <a href="/docs/faq/">FAQ</a>
+      <a href="https://github.com/tlynx538/Europa">GitHub<span class="ext" aria-hidden="true">↗</span></a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-button theme-toggle" type="button" aria-label="Switch to light theme"><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu <span class="nav-toggle-sign" aria-hidden="true">+</span></button>
+    </div>
+  </div>
+</header>
+<div class="meta-row"><div class="wrap"><span><a href="/docs/">Docs</a> / Using Europa</span><span>Europa · Beta</span></div></div>
+<main id="main" class="wrap docs-layout">
+  <nav class="docs-nav" aria-label="Docs">
+    <h2>Documentation</h2>
+    <ol>
+        <li><a href="/docs/">Overview</a></li>
+        <li><a href="/docs/install/">Install and run</a></li>
+        <li><a href="/docs/assistant/">Set up the Assistant</a></li>
+        <li><a href="/docs/using/" aria-current="page">Using Europa</a></li>
+        <li><a href="/docs/how-it-works/">How it works</a></li>
+        <li><a href="/docs/develop/">Working on Europa</a></li>
+        <li><a href="/docs/faq/">FAQ and safety</a></li>
+    </ol>
+  </nav>
+  <article class="doc">
+    <h1>Using <em>Europa.</em></h1>
+    <p class="lede">A tour of Home, your files, notebooks, and the Assistant, with the few things worth knowing about each.</p>
+
+    <h2>Home</h2>
+    <p>After you sign in, Home greets you and shows:</p>
+    <ul>
+      <li><strong>Start</strong>: New project, New notebook, Open files, and Browse notebooks.</li>
+      <li><strong>Recent</strong>: the projects and notebooks you worked on last.</li>
+      <li><strong>What&rsquo;s new</strong> in Europa.</li>
+    </ul>
+    <p>Use the light and dark switch to change the theme.</p>
+    <figure class="shot only-dark"><div class="frame"><img src="/assets/screens/home-dark.png" width="1440" height="900" alt="Europa Home in dark mode with a greeting, Start actions, recent projects and notebooks" loading="lazy" decoding="async"></div><figcaption>Home, in dark mode.</figcaption></figure>
+    <figure class="shot only-light"><div class="frame"><img src="/assets/screens/home-light.png" width="1440" height="900" alt="Europa Home in light mode with a greeting, Start actions, recent projects and notebooks" loading="lazy" decoding="async"></div><figcaption>Home, in light mode.</figcaption></figure>
+
+    <h2>Files</h2>
+    <p><strong>Files</strong> (at <code>/browse</code>) shows your folder, the one Europa was started with. It has two tabs:</p>
+    <ul>
+      <li><strong>Files</strong>: your folders, projects, and notebooks.</li>
+      <li><strong>Running</strong>: the notebooks whose Python is running right now.</li>
+    </ul>
+
+    <h2>Notebooks</h2>
+    <p>Notebooks are ordinary Jupyter notebooks (<code>.ipynb</code>). You can open them in any other Jupyter tool, too.</p>
+    <ul>
+      <li><kbd>Shift</kbd>+<kbd>Enter</kbd> runs the current cell.</li>
+      <li>Changes save on their own.</li>
+      <li>Outputs such as tables and charts are saved with the notebook.</li>
+      <li>Restarting Python clears your variables. Your notebook and its saved outputs stay.</li>
+    </ul>
+
+    <h2>Packages</h2>
+    <p>Each project has its own Python environment. Use <strong>Kernel → Packages…</strong> in a notebook to install a package for that project. It never touches Europa&rsquo;s own Python or your other projects.</p>
+
+    <h2>The Assistant on Home</h2>
+    <p>When the Assistant is <a href="/docs/assistant/">set up</a>, a round button at the bottom right of Home and Files opens a small chat. You can ask it to:</p>
+    <ul>
+      <li>list your files and the notebooks that are running,</li>
+      <li>open a notebook,</li>
+      <li>stop a running notebook, when you ask it to,</li>
+      <li>create a project with a notebook. It asks for your approval first.</li>
+    </ul>
+    <figure class="shot"><div class="frame"><img src="/assets/screens/assistant-chat.png" width="1440" height="900" alt="The small Assistant chat open on Home, listing notebooks and what is running" loading="lazy" decoding="async"></div><figcaption>The chat on Home answers questions about your work.</figcaption></figure>
+    <figure class="shot"><div class="frame"><img src="/assets/screens/assistant-approval.png" width="1440" height="900" alt="An approval card in the Home chat asking before a new project and notebook are created" loading="lazy" decoding="async"></div><figcaption>Creating a project waits for your approval.</figcaption></figure>
+
+    <h2>The Assistant in a notebook</h2>
+    <p>In a notebook, turn on <strong>Ask Assistant</strong> in the message box to talk to it. When you start a new notebook from Home, it works like this:</p>
+    <ol>
+      <li><strong>It asks a few questions.</strong> Answer them so the plan fits what you want. A hint shows whenever it is waiting for you.</li>
+      <li><strong>It proposes a plan.</strong> Choose <strong>Approve</strong>, <strong>Request changes</strong> (say what should change), or <strong>Don&rsquo;t do this</strong>.</li>
+      <li><strong>It does the work.</strong> After you approve, it writes and runs the cells itself. Installing a package needs its own approval.</li>
+      <li><strong>It reports what happened.</strong> Results come first. Its own notes stay quiet in the background.</li>
+    </ol>
+    <figure class="shot"><div class="frame"><img src="/assets/screens/notebook-question.png" width="1440" height="900" alt="A notebook where the Assistant asks a few questions marked Needs your input" loading="lazy" decoding="async"></div><figcaption>Before it plans, the Assistant asks what it needs to know.</figcaption></figure>
+    <figure class="shot"><div class="frame"><img src="/assets/screens/notebook-plan.png" width="1440" height="900" alt="A notebook showing a step-by-step plan with Approve, Request changes and Don&rsquo;t do this buttons" loading="lazy" decoding="async"></div><figcaption>The plan waits for you: Approve, Request changes, or Don&rsquo;t do this.</figcaption></figure>
+    <figure class="shot"><div class="frame"><img src="/assets/screens/notebook-results.png" width="1440" height="900" alt="A notebook with a line chart and a table of totals produced by the Assistant" loading="lazy" decoding="async"></div><figcaption>Results stay in the notebook.</figcaption></figure>
+
+    <h3>Correct it while it works</h3>
+    <p>You can send a message at any time, even while it is running a cell. Your message interrupts it, and the plan pauses. It then either proposes a new plan for you to approve or fixes the cell you pointed at. Nothing carries on with the old plan until you agree.</p>
+
+    <h2>Accounts</h2>
+    <ul>
+      <li>Everyone who uses this computer can sign up with their own username and password.</li>
+      <li>The first account uses the folders Europa was started with.</li>
+      <li>Each later account gets its own, separate files.</li>
+      <li>Each account picks its own Assistant model and key in the account menu → <strong>Assistant settings…</strong></li>
+    </ul>
+    <p>Accounts keep people&rsquo;s work apart inside Europa. On disk, all of it belongs to the computer user who started Europa.</p>
+
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="/docs/assistant/" rel="prev"><span>← Previous</span><strong>Set up the Assistant</strong></a><a class="next" href="/docs/how-it-works/" rel="next"><span>Next →</span><strong>How it works</strong></a></nav>
+    <p class="edit"><a href="https://github.com/tlynx538/Europa/tree/main/site/docs/using">Edit this page on GitHub<span class="ext" aria-hidden="true">↗</span></a></p>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="currentColor"/><g fill="none" stroke="var(--bg)" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 12.5c6 2.6 15 3 25 -.4"/><path d="M3.5 19.5c8 1.8 17 1.4 25-2.6"/><path d="M11 4c3 9 3.2 16.5 0 24"/></g></svg><span>Europa</span></a>
+      <p class="footer-tag">Notebooks that think with you.</p>
+      <p><span class="badge">Beta</span></p>
+    </div>
+    <div>
+      <h2>Get started</h2>
+      <ul>
+        <li><a href="/docs/install/">Install and run</a></li>
+        <li><a href="/docs/assistant/">Set up the Assistant</a></li>
+        <li><a href="/docs/using/">Using Europa</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Learn</h2>
+      <ul>
+        <li><a href="/docs/">Docs</a></li>
+        <li><a href="/docs/how-it-works/">How it works</a></li>
+        <li><a href="/docs/faq/">FAQ and safety</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Elsewhere</h2>
+      <ul>
+        <li><a href="https://github.com/tlynx538/Europa">GitHub<span class="ext" aria-hidden="true">↗</span></a></li>
+        <li><a href="https://github.com/tlynx538/Europa/blob/main/RELEASE_NOTES.md">Release notes<span class="ext" aria-hidden="true">↗</span></a></li>
+        <li><a href="https://github.com/tlynx538/Europa/blob/main/LICENSE">License: BSD-3-Clause<span class="ext" aria-hidden="true">↗</span></a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="wrap">
+      <span>© 2026 Vinayak Jaiwant Mooliyil · Europa is in beta</span>
+      <a class="credit" href="https://www.vjaiwantx.co" target="_blank" rel="noopener noreferrer" aria-label="Vinayak Jaiwant Mooliyil's portfolio"><canvas class="credit-torus" width="88" height="88" aria-hidden="true"></canvas><span>Made by Vinayak Jaiwant Mooliyil<span class="ext" aria-hidden="true">↗</span></span></a>
+      <a href="#main">Back to top ↑</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

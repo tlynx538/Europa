@@ -103,3 +103,20 @@ it('greets by the first part of the username and switches between light and dark
   fireEvent.click(screen.getByRole('button', { name: 'Switch to light mode' }))
   expect(document.documentElement.dataset.theme).toBe('light')
 })
+
+it('offers Set up the Assistant only while it is off, and updates when the settings change', async () => {
+  let enabled = false
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.startsWith('/api/dashboard/recent')) return new Response(JSON.stringify({ items: [] }))
+    if (url === '/api/agent/status') return new Response(JSON.stringify({ enabled, provider: enabled ? 'demo' : null, model: null, reason: enabled ? null : 'Not set up yet' }))
+    if (url === '/api/agent/settings') return new Response(JSON.stringify({ provider: 'off', model: '', base_url: '', has_key: false, locked: [], enabled: false, reason: 'Not set up yet', active: null }))
+    return new Response(JSON.stringify({ detail: 'unexpected' }), { status: 404 })
+  }))
+  render(<UserHome navigate={async () => true} />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Set up the Assistant…' }))
+  expect(await screen.findByRole('heading', { name: 'Assistant settings' })).toBeTruthy()
+  expect(await screen.findByText('Off · Not set up yet')).toBeTruthy()
+  enabled = true
+  window.dispatchEvent(new Event('europa:assistant-changed'))
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Set up the Assistant…' })).toBeNull())
+})

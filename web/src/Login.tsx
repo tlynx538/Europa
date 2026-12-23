@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { json, request, SIGN_IN_REQUIRED } from './api'
 import { ActionItem, ActionMenu, ActionSeparator } from './ActionMenu'
+import { AssistantSettingsDialog } from './AssistantSettings'
+import { Onboarding } from './Onboarding'
 import { selectProfileStorage } from './profileStorage'
 import { currentTheme } from './theme'
 
-export type Profile = { id: string; username: string }
-type AuthStatus = { needs_setup: boolean; authenticated: boolean; username: string | null; required?: boolean }
+/** `onboarded: false` until first-run setup is finished or skipped. */
+export type Profile = { id: string; username: string; onboarded?: boolean }
+type AuthStatus = { needs_setup: boolean; authenticated: boolean; username: string | null; required?: boolean; onboarded?: boolean }
 type AuthView =
   | { kind: 'loading' }
   | { kind: 'landing' | 'signin' | 'signup'; needsSetup: boolean }
@@ -110,6 +113,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
     case 'ready': {
       const { profile } = view
       if (!profile) return <>{children}</>
+      if (profile.onboarded === false) return <main className="login-page">
+        <Onboarding onDone={() => setView({ kind: 'ready', profile: { ...profile, onboarded: true } })} />
+      </main>
       return <ProfileContext.Provider value={{ profile, signOut }}><div key={profile.id} style={{ display: 'contents' }}>{children}</div></ProfileContext.Provider>
     }
   }
@@ -117,13 +123,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
 export function ProfileMenu() {
   const controls = useProfile()
-  const [switching, setSwitching] = useState(false), [notice, setNotice] = useState('')
+  const [switching, setSwitching] = useState(false), [notice, setNotice] = useState(''), [assistant, setAssistant] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { if (switching) ref.current?.showModal(); else if (ref.current?.open) ref.current.close() }, [switching])
   if (!controls) return null
   const close = () => setSwitching(false)
   return <>
     <ActionMenu label={`Account: ${controls.profile.username}`} trigger={controls.profile.username} triggerClassName="profile-menu">
+      <ActionItem className="menu-row" onSelect={() => setAssistant(true)}>Assistant settings…</ActionItem>
       <ActionItem className="menu-row" onSelect={() => { setNotice(''); setSwitching(true) }}>Switch account…</ActionItem>
       <ActionSeparator className="menu-separator" />
       <ActionItem className="menu-row" onSelect={() => void controls.signOut().catch(e => setNotice(message(e)))}>Sign out</ActionItem>
@@ -136,5 +143,6 @@ export function ProfileMenu() {
       }} />}
       <button type="button" onClick={close}>Cancel</button>
     </dialog>
+    <AssistantSettingsDialog open={assistant} onClose={() => setAssistant(false)} />
   </>
 }

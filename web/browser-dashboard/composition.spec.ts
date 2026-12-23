@@ -10,7 +10,7 @@ test('production Home mounts the approved dashboard', async ({ page }) => {
 })
 
 test('Checkpoint A composition, selection, keyboard, menus and narrow layout', async ({ page }) => {
-  const captures = resolve(process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/composition` : '../docs/screenshots/phase3h/final/composition')
+  const captures = resolve(process.env.EUROPA_CAPTURE_ROOT ? `${process.env.EUROPA_CAPTURE_ROOT}/composition` : '../docs/engineering/screenshots/phase3h/final/composition')
   mkdirSync(captures, { recursive: true })
   const capture = async (name: string) => {
     await page.evaluate(() => document.fonts.ready)

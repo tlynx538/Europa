@@ -66,19 +66,20 @@ async def test_api_requires_a_session_but_health_and_status_do_not(server):
         assert (await http.get('/api/projects')).json() == {'detail': 'Sign in required'}
         assert (await http.get('/health')).status_code == 200
         assert (await http.get('/api/auth/status')).json() == {
-            'needs_setup': True, 'authenticated': False, 'username': None, 'required': True}
+            'needs_setup': True, 'authenticated': False, 'username': None, 'required': True, 'onboarded': True}
 
 
 async def test_first_signup_signs_in_and_keeps_the_configured_roots(server, tmp_path):
     async with client(server) as http:
         created = await signup(http, ' Ada.Lovelace ')
-        assert set(created.json()) == {'id', 'username'} and created.json()['username'] == 'ada.lovelace'
+        assert created.json()['username'] == 'ada.lovelace' and created.json()['onboarded'] is False
+        assert set(created.json()) == {'id', 'username', 'onboarded'}
         cookie = created.headers['set-cookie']
         assert 'HttpOnly' in cookie and 'SameSite=strict' in cookie and 'Secure' not in cookie and 'Max-Age=1209600' in cookie
         assert (await http.get('/api/projects')).status_code == 200
         assert (await http.get('/api/auth/me')).json() == created.json()
         assert (await http.get('/api/auth/status')).json() == {
-            'needs_setup': False, 'authenticated': True, 'username': 'ada.lovelace', 'required': True}
+            'needs_setup': False, 'authenticated': True, 'username': 'ada.lovelace', 'required': True, 'onboarded': False}
         await folder(http, 'Ada Work')
     identity = tmp_path / 'application' / 'identity.sqlite3'
     assert identity.is_file() and identity.stat().st_mode & 0o777 == 0o600
@@ -183,12 +184,12 @@ async def test_a_v1_database_migrates_keeping_sessions_and_sign_in(tmp_path, mon
     path.chmod(0o600)
     async with running(tmp_path, monkeypatch) as app:
         async with client(app, cookies={'europa_session': 'legacy-token'}) as http:
-            assert (await http.get('/api/auth/me')).json() == {'id': 'a' * 32, 'username': 'ada'}
+            assert (await http.get('/api/auth/me')).json() == {'id': 'a' * 32, 'username': 'ada', 'onboarded': False}
             assert (await http.get('/api/auth/status')).json()['username'] == 'ada'
         async with client(app) as http:
             assert (await http.post('/api/auth/login', json={'username': 'Ada', 'password': PASSWORD})).status_code == 204
         async with client(app) as http:  # Two-letter v1 slugs still sign in.
             assert (await http.post('/api/auth/login', json={'username': 'al', 'password': PASSWORD})).status_code == 204
-            assert (await http.get('/api/auth/me')).json() == {'id': 'b' * 32, 'username': 'al'}
+            assert (await http.get('/api/auth/me')).json() == {'id': 'b' * 32, 'username': 'al', 'onboarded': False}
     with sqlite3.connect(path) as db:
-        assert db.execute('PRAGMA user_version').fetchone()[0] == 2
+        assert db.execute('PRAGMA user_version').fetchone()[0] == 3

@@ -36,7 +36,8 @@ from workspace.mutation import WorkspaceMutation
 from workspace.notebooks import WorkspaceNotebookStore
 from workspace.dashboard import DashboardObservation, router as dashboard_router
 from agents.router import router as agent_router
-from identity.access import ProfileBundles
+from agents import settings as assistant
+from identity.access import ProfileBundles, default_bundle
 from identity.router import COOKIE, router as identity_router
 from identity.store import IdentityStore
 
@@ -149,7 +150,7 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
             notebook_service = NotebookService(notebook_store, supervisor)
             app.state.notebook_service = notebook_service
             app.state.dashboard_observation = DashboardObservation(app)
-            await start_agents(app, notebook_store, application_store)
+            app.state.agent_runtime, app.state.agent_disabled_reason = await agent_for(default_bundle(app))
             if require_identity:
                 identity = IdentityStore(application_store.boundary, application_root)
                 app.state.profiles = ProfileBundles(app, identity, agent_for)
@@ -185,36 +186,66 @@ def create_app(*, gateway_url: str | None = None, gateway_token: str | None = No
                     guard.close()
                 app.state.workspace.close()
 
-    async def start_agents(app, notebook_store, application_store):
+    async def agent_for(item, provider=None):
+        """(runtime, None) or (None, reason) for one bundle: its saved Assistant settings with the
+        environment winning field by field. Each runtime owns its provider (closing one profile's
+        runtime never closes another's); an app-injected provider is shared and wins outright."""
         from agents.providers import configured_provider
         from agents.runtime import AgentRuntime, Services
-        app.state.agent_runtime = None
-        provider, reason = (agent_provider, None) if agent_provider is not None else configured_provider()
-        app.state.agent_disabled_reason = reason
-        app.state.agent_provider = provider
-        if provider is None:
-            return
-        services = Services(app=application_store, notebooks=notebook_store, workspace=app.state.workspace,
-                            mutation=app.state.workspace_mutation,
-                            notebook_service=lambda: getattr(app.state, 'notebook_service', None),
-                            packages=lambda: getattr(app.state, 'package_installer', None))
+        if provider is None and agent_provider is not None:
+            provider = agent_provider
+        elif provider is None:
+            try:
+                saved = await asyncio.to_thread(assistant.read, item.application.boundary.fd)
+            except assistant.SettingsError as exc:
+                return None, str(exc)
+            env = assistant.effective_env(saved, os.environ)
+            if not env.get('EUROPA_AGENT_PROVIDER', '').strip():
+                return None, assistant.off_reason(saved, os.environ)
+            provider, reason = configured_provider(env)
+            if provider is None:
+                return None, reason
+        if item.application is app.state.application_store:
+            # Tests and the lifespan may replace these after startup.
+            notebook_service = lambda: getattr(app.state, 'notebook_service', None)
+            packages = lambda: getattr(app.state, 'package_installer', None)
+        else:
+            notebook_service, packages = (lambda: item.service), (lambda: item.installer)
+        services = Services(app=item.application, notebooks=item.notebooks, workspace=item.workspace,
+                            mutation=item.mutation, notebook_service=notebook_service, packages=packages)
         runtime = AgentRuntime(services, provider, **(agent_options or {}))
-        await runtime.start()
-        app.state.agent_runtime = runtime
+        try:
+            await runtime.start()
+        except BaseException:
+            if provider is not agent_provider:
+                await provider.close()
+            raise
+        return runtime, None
 
-    async def agent_for(bundle):
-        from agents.runtime import AgentRuntime, Services
-        provider = getattr(app.state, 'agent_provider', None)
-        if provider is None:
-            return None
-        services = Services(app=bundle.application, notebooks=bundle.notebooks, workspace=bundle.workspace,
-                            mutation=bundle.mutation, notebook_service=lambda: bundle.service,
-                            packages=lambda: bundle.installer)
-        runtime = AgentRuntime(services, provider, **(agent_options or {}))
-        await runtime.start()
-        return runtime
+    async def restart_agent(item, provider=None):
+        """Swap one bundle's runtime after its settings were saved; callers hold `agent_lock`.
+        In-flight runs stop as on shutdown and restart recovery reconciles them."""
+        default = item.application is app.state.application_store
+        old = app.state.agent_runtime if default else item.agent
+        if default:
+            app.state.agent_runtime = None
+        else:
+            item.agent = None
+        if old:
+            await old.close()
+        runtime, reason = await agent_for(item, provider)
+        if default:
+            app.state.agent_runtime, app.state.agent_disabled_reason = runtime, reason
+        else:
+            item.agent, item.agent_reason = runtime, reason
+        return runtime, reason
 
     app = FastAPI(lifespan=lifespan)
+    app.state.agent_runtime = None
+    app.state.agent_disabled_reason = None
+    app.state.agent_injected = agent_provider is not None
+    app.state.agent_lock = asyncio.Lock()
+    app.state.restart_agent = restart_agent
     app.state.kernel_environments = None
     app.state.package_installer = None
     app.state.profiles = None

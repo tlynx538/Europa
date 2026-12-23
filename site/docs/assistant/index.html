@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Set up the Assistant — Europa docs</title>
+<meta name="description" content="Connect the Europa Assistant to OpenRouter, OpenAI, an OpenAI-compatible server, a local model, or practice mode.">
+<link rel="canonical" href="https://europa.vjaiwantx.co/docs/assistant/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Europa">
+<meta property="og:title" content="Set up the Assistant — Europa docs">
+<meta property="og:description" content="Connect the Europa Assistant to OpenRouter, OpenAI, an OpenAI-compatible server, a local model, or practice mode.">
+<meta property="og:url" content="https://europa.vjaiwantx.co/docs/assistant/">
+<meta property="og:image" content="https://europa.vjaiwantx.co/assets/screens/home-dark.png">
+<meta name="theme-color" content="#1a1a19">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,300..600;1,300..400&amp;family=JetBrains+Mono:wght@400;500&amp;display=swap">
+<link rel="stylesheet" href="/assets/site.css">
+<script>try{if(localStorage.getItem('europa.site.theme')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<script src="/assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="currentColor"/><g fill="none" stroke="var(--bg)" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 12.5c6 2.6 15 3 25 -.4"/><path d="M3.5 19.5c8 1.8 17 1.4 25-2.6"/><path d="M11 4c3 9 3.2 16.5 0 24"/></g></svg><span>Europa</span></a>
+    <nav class="site-nav" id="site-nav" aria-label="Main">
+      <a href="/docs/">Docs</a>
+      <a href="/docs/install/">Install</a>
+      <a href="/docs/assistant/" aria-current="page">Assistant</a>
+      <a href="/docs/faq/">FAQ</a>
+      <a href="https://github.com/tlynx538/Europa">GitHub<span class="ext" aria-hidden="true">↗</span></a>
+    </nav>
+    <div class="header-actions">
+      <button class="icon-button theme-toggle" type="button" aria-label="Switch to light theme"><svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg><svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu <span class="nav-toggle-sign" aria-hidden="true">+</span></button>
+    </div>
+  </div>
+</header>
+<div class="meta-row"><div class="wrap"><span><a href="/docs/">Docs</a> / Set up the Assistant</span><span>Europa · Beta</span></div></div>
+<main id="main" class="wrap docs-layout">
+  <nav class="docs-nav" aria-label="Docs">
+    <h2>Documentation</h2>
+    <ol>
+        <li><a href="/docs/">Overview</a></li>
+        <li><a href="/docs/install/">Install and run</a></li>
+        <li><a href="/docs/assistant/" aria-current="page">Set up the Assistant</a></li>
+        <li><a href="/docs/using/">Using Europa</a></li>
+        <li><a href="/docs/how-it-works/">How it works</a></li>
+        <li><a href="/docs/develop/">Working on Europa</a></li>
+        <li><a href="/docs/faq/">FAQ and safety</a></li>
+    </ol>
+  </nav>
+  <article class="doc">
+    <h1>Set up the <em>Assistant.</em></h1>
+    <p class="lede">The Assistant plans an analysis with you, then writes and runs the cells after you approve. It is optional. You turn it on from inside Europa, and each account picks its own model.</p>
+
+    <h2>Pick a model</h2>
+    <p>You have four choices:</p>
+    <ul>
+      <li><a href="#openrouter">OpenRouter</a>: one key for many hosted models.</li>
+      <li><a href="#openai">OpenAI</a>, or any service that speaks the same language as OpenAI&rsquo;s API.</li>
+      <li><a href="#local">A model on your own computer</a>, served on <code>127.0.0.1</code>.</li>
+      <li><a href="#practice">Practice mode</a>: no model at all, for trying the flow.</li>
+    </ul>
+    <p>If you pick none, there is no Assistant, and Europa works as a plain notebook workspace.</p>
+
+    <h2>During first-run setup</h2>
+    <p>The first time you sign in, Europa walks you through three short steps. The second one is the Assistant. You can:</p>
+    <ul>
+      <li>fill in the form and choose <strong>Save and continue</strong>,</li>
+      <li>choose <strong>Use practice mode</strong> to try the flow without a model, or</li>
+      <li>choose <strong>Skip for now</strong> and leave it off.</li>
+    </ul>
+    <p>Whatever you choose, you can change it later.</p>
+
+    <h2>Later: Assistant settings</h2>
+    <ol>
+      <li>Open your account menu: your username at the top right of Home or Files.</li>
+      <li>Choose <strong>Assistant settings…</strong></li>
+      <li>Pick <strong>Off</strong>, <strong>Practice (no model)</strong>, <strong>OpenRouter</strong>, or <strong>OpenAI or compatible</strong>.</li>
+      <li>For OpenRouter or OpenAI, enter the model and your key. The base URL is optional.</li>
+      <li>Choose <strong>Save</strong>.</li>
+    </ol>
+    <p>The Assistant restarts with the new settings right away. You do not need to restart Europa. Anything the Assistant was doing at that moment stops.</p>
+    <p>While the Assistant is off, Home also shows <strong>Set up the Assistant…</strong> under Start.</p>
+    <figure class="shot"><div class="frame"><img src="/assets/screens/assistant-settings.png" width="1440" height="900" alt="The Assistant settings window with Off, Practice, OpenRouter and OpenAI or compatible choices" loading="lazy" decoding="async"></div><figcaption>Account menu → <strong>Assistant settings…</strong></figcaption></figure>
+    <p>Each account has its own settings and its own key, so one person&rsquo;s key is never used by another. Your key is kept on this computer, in a private file only your user can read. Europa never shows it again and never sends it to the browser: the form only says that a key is saved. Leave the key box blank to keep it, or choose <strong>Remove saved key</strong>.</p>
+
+    <h2 id="openrouter">OpenRouter</h2>
+    <p>Create a key at OpenRouter and pick a model. In Assistant settings, choose <strong>OpenRouter</strong>, then:</p>
+    <ul>
+      <li><strong>Model</strong>: the model id, written exactly as OpenRouter lists it.</li>
+      <li><strong>API key</strong>: your OpenRouter key. OpenRouter needs one.</li>
+    </ul>
+
+    <h2 id="openai">OpenAI and OpenAI-compatible services</h2>
+    <p>Choose <strong>OpenAI or compatible</strong>, then:</p>
+    <ul>
+      <li><strong>Model</strong>: the model name. It is required.</li>
+      <li><strong>Base URL</strong>: the address of the service. Leave it blank for OpenAI (<code>https://api.openai.com/v1</code>), or enter another OpenAI-compatible service. It must start with <code>https://</code>, unless the service runs on your own computer.</li>
+      <li><strong>API key</strong>: your key.</li>
+    </ul>
+
+    <h2 id="local">A model on your own computer</h2>
+    <p>Many local model servers speak the same language as OpenAI. Choose <strong>OpenAI or compatible</strong> and set the base URL to the server&rsquo;s address on <code>127.0.0.1</code>, for example <code>http://127.0.0.1:11434/v1</code>. Plain <code>http://</code> is allowed there because nothing leaves your computer.</p>
+    <p>Use the port and path your server documents. A key is only needed if your server asks for one. The Assistant works best with a model that can use tools.</p>
+
+    <h2 id="practice">Practice mode</h2>
+    <p>Choose <strong>Practice (no model)</strong>, or <strong>Use practice mode</strong> during first-run setup. This turns on a practice Assistant that follows simple rules instead of a real model. It is a good way to see the flow (questions, plan, approval, cells) without a key. Its answers are not real analysis.</p>
+
+    <h2>Check that it is on</h2>
+    <p>The top of Assistant settings says <strong>On</strong> with the model name, or <strong>Off</strong> with the reason. When it is on, a round Assistant button appears at the bottom right of Home and Files, and notebooks show an <strong>Ask Assistant</strong> switch in the message box.</p>
+    <p>For the first account, you can also check from another terminal while Europa is running:</p>
+    <pre><code>curl -s http://127.0.0.1:8000/health</code></pre>
+    <p>Look for <code>"agents":"running"</code>.</p>
+
+    <h2>Turn it off</h2>
+    <p>Open Assistant settings, choose <strong>Off</strong>, and save. The Assistant button disappears. If it was turned on with an environment variable (see below), remove that variable and restart Europa.</p>
+
+    <h2>Advanced: <code>api/.env</code> or environment variables</h2>
+    <p>You can also set the Assistant on the computer itself. Anything set this way wins over the app: each field it covers is locked in Assistant settings, with the note &ldquo;Set on this computer by an environment variable&rdquo;. These settings apply to every account on this computer, including the key. Europa reads them when it starts, so restart Europa after changing them.</p>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Variable</th><th scope="col">What it sets</th></tr></thead>
+      <tbody>
+        <tr><td><code>EUROPA_AGENT_PROVIDER</code></td><td><code>openrouter</code>, <code>openai</code>, or <code>demo</code> (practice mode)</td></tr>
+        <tr><td><code>EUROPA_AGENT_MODEL</code></td><td>The model id or name</td></tr>
+        <tr><td><code>EUROPA_AGENT_BASE_URL</code></td><td>The service address, if it is not the default</td></tr>
+        <tr><td><code>EUROPA_AGENT_API_KEY</code></td><td>The key. <code>OPENROUTER_API_KEY</code> or <code>OPENAI_API_KEY</code> also work. If any of these is set, keys saved in the app are not used.</td></tr>
+      </tbody>
+    </table></div>
+    <h3>Option 1: a file called <code>api/.env</code></h3>
+    <p>Create a file named <code>.env</code> inside the <code>api</code> folder of your Europa checkout. Europa reads it each time it starts. It is ignored by git, so it stays on your computer.</p>
+    <pre><code>EUROPA_AGENT_PROVIDER=openrouter
+OPENROUTER_API_KEY=your-key
+EUROPA_AGENT_MODEL=your-model-id</code></pre>
+    <p>One setting per line. Lines starting with <code>#</code> are ignored.</p>
+    <h3>Option 2: environment variables</h3>
+    <p>Set the same names in the terminal before you start Europa. These win over anything in <code>api/.env</code>.</p>
+    <pre><code>export EUROPA_AGENT_PROVIDER=openrouter
+export OPENROUTER_API_KEY=your-key
+export EUROPA_AGENT_MODEL=your-model-id
+.venv/bin/python -m uvicorn main:app --app-dir api/src --host 127.0.0.1 --port 8000</code></pre>
+    <div class="note"><p>Never commit <code>api/.env</code> or paste your key into a notebook.</p></div>
+
+    <h2>Privacy</h2>
+    <ul>
+      <li>With a hosted model (OpenRouter, OpenAI, or another online service), the notebook content the Assistant reads is sent to that provider. Their privacy terms apply.</li>
+      <li>With a model on your own computer, or in practice mode, it stays on your computer.</li>
+      <li>A key you enter in Assistant settings stays on this computer, in a private file only your user can read. It is never shown again or sent to the browser.</li>
+    </ul>
+
+    <nav class="pager" aria-label="Previous and next page"><a class="prev" href="/docs/install/" rel="prev"><span>← Previous</span><strong>Install and run</strong></a><a class="next" href="/docs/using/" rel="next"><span>Next →</span><strong>Using Europa</strong></a></nav>
+    <p class="edit"><a href="https://github.com/tlynx538/Europa/tree/main/site/docs/assistant">Edit this page on GitHub<span class="ext" aria-hidden="true">↗</span></a></p>
+  </article>
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><circle cx="16" cy="16" r="13" fill="currentColor"/><g fill="none" stroke="var(--bg)" stroke-opacity=".55" stroke-width="1.5" stroke-linecap="round"><path d="M3.5 12.5c6 2.6 15 3 25 -.4"/><path d="M3.5 19.5c8 1.8 17 1.4 25-2.6"/><path d="M11 4c3 9 3.2 16.5 0 24"/></g></svg><span>Europa</span></a>
+      <p class="footer-tag">Notebooks that think with you.</p>
+      <p><span class="badge">Beta</span></p>
+    </div>
+    <div>
+      <h2>Get started</h2>
+      <ul>
+        <li><a href="/docs/install/">Install and run</a></li>
+        <li><a href="/docs/assistant/">Set up the Assistant</a></li>
+        <li><a href="/docs/using/">Using Europa</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Learn</h2>
+      <ul>
+        <li><a href="/docs/">Docs</a></li>
+        <li><a href="/docs/how-it-works/">How it works</a></li>
+        <li><a href="/docs/faq/">FAQ and safety</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2>Elsewhere</h2>
+      <ul>
+        <li><a href="https://github.com/tlynx538/Europa">GitHub<span class="ext" aria-hidden="true">↗</span></a></li>
+        <li><a href="https://github.com/tlynx538/Europa/blob/main/RELEASE_NOTES.md">Release notes<span class="ext" aria-hidden="true">↗</span></a></li>
+        <li><a href="https://github.com/tlynx538/Europa/blob/main/LICENSE">License: BSD-3-Clause<span class="ext" aria-hidden="true">↗</span></a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="footer-bottom">
+    <div class="wrap">
+      <span>© 2026 Vinayak Jaiwant Mooliyil · Europa is in beta</span>
+      <a class="credit" href="https://www.vjaiwantx.co" target="_blank" rel="noopener noreferrer" aria-label="Vinayak Jaiwant Mooliyil's portfolio"><canvas class="credit-torus" width="88" height="88" aria-hidden="true"></canvas><span>Made by Vinayak Jaiwant Mooliyil<span class="ext" aria-hidden="true">↗</span></span></a>
+      <a href="#main">Back to top ↑</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

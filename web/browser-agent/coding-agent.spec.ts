@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 // Phase 4D Stage 2 supervised Coding Agent against the deterministic demo provider (not an LLM)
 // and the real local Gateway this config starts. Every wait is on persisted state: roadmap and
 // execution records from the API, stream messages, approval cards and cell outputs.
-const captures = resolve('../docs/screenshots/phase4d')
+const captures = resolve('../docs/engineering/screenshots/phase4d')
 const desktop = { width: 1360, height: 900 }, mobile = { width: 390, height: 844 }
 const operation = () => crypto.randomUUID().replaceAll('-', '')
 const MATRIX = 'Define a transition matrix'

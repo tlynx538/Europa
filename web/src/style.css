@@ -637,6 +637,52 @@ dialog::backdrop { background: rgb(0 0 0 / .35); }
 .login-link { padding: 0 2px; border: 0; background: none; color: var(--accent); font-weight: 550; }
 .login-link:hover:not(:disabled) { background: none; text-decoration: underline; }
 .login-dialog .login-form { width: 100%; padding: 0; border: 0; background: none; }
+
+/* Assistant settings form: account menu dialog and first-run setup. */
+.assistant-settings { display: grid; gap: 14px; margin-top: 18px; text-align: left; }
+.assistant-settings-status { margin: 0; color: var(--muted); font-size: 13px; }
+.assistant-settings-choices { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.assistant-settings-choices legend { margin-bottom: 8px; padding: 0; font-size: 13px; font-weight: 600; }
+.assistant-choice {
+  display: flex; align-items: start; gap: 10px; margin: 0; padding: 10px 12px; cursor: pointer;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-control);
+  transition: border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out);
+}
+.assistant-choice:hover { border-color: var(--line-strong); }
+.assistant-choice:has(input:checked) { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); background: var(--tint); }
+.assistant-choice input { margin: 3px 0 0; }
+.assistant-choice span { display: grid; gap: 2px; }
+.assistant-choice strong { font-size: 14px; font-weight: 550; }
+.assistant-choice small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.assistant-choice:has(input:disabled) { cursor: default; opacity: .7; }
+.assistant-settings-fields { display: grid; gap: 10px; }
+.assistant-settings-fields label, .assistant-settings-dialog .assistant-settings-fields label { display: grid; gap: 6px; margin: 0; color: var(--muted); font-size: 13px; }
+.assistant-settings-fields input { color: var(--ink); }
+.assistant-settings-optional { color: var(--faint); }
+.assistant-settings-hint, .assistant-settings-locked { margin: -4px 0 0; color: var(--faint); font-size: 12px; }
+.assistant-settings-locked { color: var(--warning); }
+.assistant-settings-remove { justify-self: start; padding: 4px 10px; color: var(--error); font-size: 12px; }
+.assistant-settings-error { margin: 0; padding: 8px 10px; border-radius: var(--radius-control); background: var(--error-soft); color: var(--ink); font-size: 13px; }
+.assistant-settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.assistant-settings-actions button { padding: 8px 16px; font-weight: 550; }
+.assistant-settings-actions .login-link { padding: 0 4px; }
+.assistant-settings-note { margin: -4px 0 0; color: var(--faint); font-size: 12px; }
+.assistant-settings-dialog .assistant-choice { margin: 0; }  /* Beats `.project-settings-dialog label`. */
+
+/* First-run setup: the landing page's language, one step at a time. */
+.onboarding { width: min(760px, 100%); display: grid; justify-items: center; text-align: center; }
+.onboarding h1 { margin: 0; font-size: 34px; line-height: 1.15; font-weight: 650; letter-spacing: -.02em; outline: none; }
+.onboarding-progress { display: grid; justify-items: center; gap: 8px; margin-bottom: 26px; color: var(--muted); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+.onboarding-progress p { margin: 0; }
+.onboarding-progress ol { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.onboarding-progress li { width: 8px; height: 8px; border-radius: 999px; background: var(--line-strong); transition: width var(--dur-enter) var(--ease-out); }
+.onboarding-progress li[data-done] { background: color-mix(in srgb, var(--accent) 45%, var(--line-strong)); }
+.onboarding-progress li[data-active] { width: 22px; background: var(--accent); }
+.onboarding .login-back { margin: 0 0 10px; }
+.onboarding-points { margin-top: 36px; }
+.onboarding-form { width: min(520px, 100%); margin-top: 28px; padding: 24px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.onboarding-form .assistant-settings { margin-top: 0; }
+.onboarding-error { margin: 16px 0 0; padding: 8px 10px; border-radius: var(--radius-control); background: var(--error-soft); font-size: 13px; }
 @media (max-width: 640px) {
   .login-page { padding: 40px 16px; }
   .welcome h1 { font-size: 32px; }
