@@ -310,6 +310,11 @@ def kickoff_questions(purpose, files=()):
             f'Files here: {listed}. I will not choose or assume a dataset, and I will not download a substitute.']
 
 
+def no_data_file(files):
+    """True when the notebook folder holds nothing but notebooks: the owner may need to upload a dataset."""
+    return not any(not name.lower().endswith('.ipynb') for name in files)
+
+
 def question_rounds(context):
     return sum(1 for item in _history(context) if isinstance(item, dict) and item.get('needs_input'))
 
@@ -396,9 +401,10 @@ def kickoff_turn(messages, available, text, context, standalone):
     if result is None:
         if 'ask_owner' not in available:
             return ModelResponse(content='The notebook is ready. Tell me what you want to do first.', finish_reason='stop')
+        files = notebook_files(context)
         return _call('ask_owner', 'A few questions before we start. I will not choose a dataset.', {
             'preamble': f'Before we start on the {subject(purpose)}, a few questions:',
-            'questions': kickoff_questions(purpose, notebook_files(context))})
+            'questions': kickoff_questions(purpose, files), 'request_upload': no_data_file(files)})
     tool = _last_tool(messages)
     if tool == 'ask_owner':
         if standalone or 'propose_roadmap' not in available:
@@ -506,7 +512,7 @@ def coding_turn(messages):
         return _call('execute_cell', 'Proposing to run the cell.', {'cell_id': data['cell_id'], 'explanation': 'Run the new cell'})
     if tool == 'execute_cell':
         if result.get('status') == 'ok':
-            return ModelResponse(content='I added the cell and ran it; the receipt output is quoted below.', finish_reason='stop')
+            return ModelResponse(content='- Added the cell and ran it.', finish_reason='stop')
         missing = MISSING.search(data.get('output') or '')
         if (data.get('state') == 'applied' and data.get('status') == 'error' and missing
                 and not _calls_made(messages, 'install_packages')):
@@ -517,7 +523,7 @@ def coding_turn(messages):
                 'cell_id': data['cell_id'], 'source': '# Repaired after an error receipt\n' + task_code(title),
                 'explanation': 'Repair after the failed run'})
         if data.get('state') == 'applied':
-            return ModelResponse(content='The cell ran but failed; I stopped after one repair. The receipt is quoted below.', finish_reason='stop')
+            return ModelResponse(content='- The cell ran but failed; I stopped after one repair.', finish_reason='stop')
         return ModelResponse(content=coding_report(result, 'run'), finish_reason='stop')
     if tool == 'install_packages':
         if result.get('status', 'ok') == 'ok':
@@ -574,7 +580,7 @@ def notebook_turn(messages, available):
         if not ready_to_plan(text, files) and question_rounds(context) < 6 and 'ask_owner' in available:
             return _call('ask_owner', 'One more question before a plan. I will not assume a dataset.', {
                 'preamble': 'A follow-up before I propose a plan:',
-                'questions': kickoff_questions(text, files)})
+                'questions': kickoff_questions(text, files), 'request_upload': no_data_file(files)})
         found, roadmap = _roadmap_from_context(context)
         if not found:  # Context was truncated: read the authoritative roadmap first.
             return _call('read_roadmap', 'Reading the current roadmap before revising it with your answer.')

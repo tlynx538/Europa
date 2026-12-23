@@ -652,3 +652,93 @@ async def test_stop_does_not_start_the_next_ready_task(tmp_path):
     finally:
         await h.stop()
         h.close()
+
+
+# --------------------------------------------------------------------------- readable notebook (2026-12-23)
+# Evidence notebook online-retail-ii-analysis: the upload box returned under every question, a roadmap
+# revision failed twice before it saved, and agent cells landed above the reports that described them.
+
+@pytest.mark.asyncio
+async def test_ask_owner_request_upload_reaches_the_run_view_with_its_message(tmp_path):
+    h = Harness(tmp_path, Roles(coordinator=[
+        call('ask_owner', questions=['Which file holds the sales data?'], request_upload=True), reply('Asked.'),
+        call('ask_owner', questions=['Should returns be excluded?']), reply('Asked.')]))
+    await h.start()
+    try:
+        _nid, _project, conversation = h.project_notebook()
+        first = await h.ask(conversation, 'Analyse my sales data.')
+        assert (await h.settle(first['id']))['state'] == 'completed'
+        second = await h.ask(conversation, 'online_retail.csv is uploaded.')
+        assert (await h.settle(second['id']))['state'] == 'completed'
+        questions = [item['id'] for item in h.messages(conversation) if item['data']['state'] == 'needs_input']
+        runs = (await h.http('get', f'agent/runs?conversation_id={conversation}')).json()['items']
+        asked = [call_view['data'] for run in runs for call_view in run['tool_calls'] if call_view['name'] == 'ask_owner']
+        assert asked == [{'message_id': questions[0], 'request_upload': True}, {'message_id': questions[1], 'request_upload': False}]
+    finally:
+        await h.stop()
+        h.close()
+
+
+@pytest.mark.asyncio
+async def test_a_revision_that_omits_completed_tasks_keeps_them_and_may_depend_on_them(tmp_path):
+    kept = {'key': 'clean', 'title': 'Clean the data', 'acceptance_criteria': ['No null customer ids'], 'depends_on': ['load']}
+    added = {'key': 'rfm', 'title': 'RFM segmentation', 'acceptance_criteria': ['Segments are shown'], 'depends_on': ['load', 'clean']}
+    h = Harness(tmp_path, Roles(coordinator=[
+        call('propose_roadmap', objective='Retail analysis', tasks=[{**kept, 'status': 'pending'}, {**added, 'status': 'pending'}]),
+        call('propose_roadmap', objective='Retail analysis', tasks=[kept, added]),
+        reply('Revised.'),
+    ]))
+    await h.start()
+    try:
+        nid, project, conversation = h.project_notebook()
+        roadmap = h.application.roadmap_create(m.RoadmapCreate(
+            operation_id=op(), project_id=project, notebook_id=nid, objective='Retail analysis', tasks=[
+                m.Task(id='load', title='Load the file', acceptance_criteria=['The shape prints'], status='completed',
+                       accepted=True, evidence=[m.Evidence(summary='Loaded 1,067,371 rows')]),
+                m.Task(id='clean', title='Clean the data', acceptance_criteria=['No null customer ids'], dependencies=['load'])]))
+        run = await h.ask(conversation, 'Add an RFM segmentation step.')
+        assert (await h.settle(run['id']))['state'] == 'waiting_for_approval'
+        rejected, proposed = h.runtime.store.tool_calls(run['id'])
+        assert rejected['state'] == 'rejected' and rejected['result']['summary'] == (
+            'Invalid arguments: tasks.0.status: extra field not allowed\ntasks.1.status: extra field not allowed')
+        assert proposed['state'] == 'awaiting_approval'
+        assert h.pending_approval(run['id'])['preview']['removed_task_ids'] == []
+        await h.approve(run['id'])
+        assert (await h.settle(run['id']))['state'] == 'completed'
+        load, clean, rfm = h.application.get(roadmap['id'], 'roadmap')['data']['tasks']
+        assert (load['id'], load['status'], load['accepted']) == ('load', 'completed', True)
+        assert [e['summary'] for e in load['evidence']] == ['Loaded 1,067,371 rows']
+        assert (clean['id'], clean['dependencies']) == ('clean', ['load'])
+        assert rfm['title'] == 'RFM segmentation' and rfm['dependencies'] == ['load', 'clean']
+    finally:
+        await h.stop()
+        h.close()
+
+
+@pytest.mark.asyncio
+async def test_agent_cells_always_append_at_the_end(tmp_path):
+    h = Harness(tmp_path, Roles(coder=[
+        call('insert_code_cell', source='rfm = 1\n', explanation='middle', after_cell_id='c0'),
+        call('insert_code_cell', source='rfm = 1\n', explanation='RFM table'),
+        reply('- Added the RFM table.'),
+    ]))
+    await h.start()
+    try:
+        nid, project, _conversation = h.project_notebook(cells=['loaded = 1', 'cleaned = 1'])
+        roadmap = h.application.roadmap_create(m.RoadmapCreate(
+            operation_id=op(), project_id=project, notebook_id=nid, objective='Retail analysis',
+            tasks=[m.Task(id='t1', title='RFM', acceptance_criteria=['A table'])]))
+        assert (await assign(h, roadmap)).status_code < 300
+        (run,) = coding_runs(h)
+        await approve_all(h, run['id'])
+        rejected, inserted = h.runtime.store.tool_calls(run['id'])[:2]
+        assert rejected['state'] == 'rejected' and rejected['result']['summary'] == 'Invalid arguments: after_cell_id: extra field not allowed'
+        assert inserted['state'] == 'succeeded'
+        sources = [''.join(cell['source']) for cell in h.notebooks.open(nid)['cells']]
+        assert sources == ['loaded = 1', 'cleaned = 1', 'rfm = 1\n']
+        # A call stored before this change (after_cell_id: null meant append) still validates on approval.
+        from agents.tools import InsertCellArgs
+        assert InsertCellArgs.model_validate({'source': 'x = 1', 'explanation': 'e', 'after_cell_id': None}).source == 'x = 1'
+    finally:
+        await h.stop()
+        h.close()

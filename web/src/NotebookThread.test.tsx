@@ -26,6 +26,27 @@ it('renders each message body through the thread, Markdown for agents and plain 
   expect(screen.queryByRole('status')).toBeNull()
 })
 
+it('renders a Coding Agent report as Markdown, a status line, and the observed output in a closed preformatted disclosure', () => {
+  const table = '   Customer  **Spend**\n0     12346    77183.60\n1     12347     4310.00'
+  const report = `- Most revenue comes from **a few** customers.\n\nExecution record: receipt ${'a'.repeat(32)} applied, status ok.\nObserved output:\n${table}`
+  const nothing = '- Could not load the file.\n\nExecution record: nothing ran (the run was denied).'
+  const view = render(<NotebookThread items={[{ id: 'r', author: 'coding_agent', content: report, createdAt: 1 }, { id: 'n', author: 'coding_agent', content: nothing, createdAt: 2 }]} runs={[]} activity={null} onCancel={() => {}}>
+    <div id="ran"><ThreadMessageBody id="r" author="coding_agent" /></div><div id="none"><ThreadMessageBody id="n" author="coding_agent" /></div>
+  </NotebookThread>)
+  const ran = view.container.querySelector('#ran')!
+  expect(screen.getByText('a few').tagName).toBe('STRONG')
+  expect(ran.querySelector('.agent-record-status')?.textContent).toBe('Ran · ok')
+  const output = ran.querySelector('details.agent-record-output') as HTMLDetailsElement
+  expect(output.open).toBe(false)
+  expect(output.querySelector('pre')?.textContent).toBe(table)
+  expect(output.querySelector('strong')).toBeNull()
+  expect(ran.textContent).not.toContain('Execution record')
+  expect(ran.textContent).not.toContain('a'.repeat(32))
+  const none = view.container.querySelector('#none')!
+  expect(none.querySelector('.agent-record-status')?.textContent).toBe('Nothing ran · the run was denied')
+  expect(none.querySelector('details')).toBeNull()
+})
+
 it('shows the working line as the running message and the run work log closed', () => {
   const view = render(<NotebookThread items={items} runs={[run('running', [{ id: 't1', name: 'insert_code_cell', summary: 'Inserted the loader' }, { id: 't2', name: 'execute_cell' }])]} activity="Running a cell" onCancel={() => {}}>
     <RunWorkLog runId="r1" label={label} /><WorkingLine />

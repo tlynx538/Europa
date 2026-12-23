@@ -15,7 +15,7 @@ import { createContext, useContext, useMemo, type ComponentProps, type ReactNode
 import { AssistantRuntimeProvider, MessagePrimitive, ThreadPrimitive, useExternalStoreRuntime,
   type TextMessagePartProps, type ThreadMessageLike, type ToolCallMessagePartProps } from '@assistant-ui/react'
 import type { RunView } from './agentApi'
-import { AgentMarkdown, richAuthor } from './AgentText'
+import { AgentMarkdown, AgentReport, richAuthor } from './AgentText'
 
 if (typeof globalThis.ResizeObserver === 'undefined') {
   globalThis.ResizeObserver = class {
@@ -87,6 +87,7 @@ const AuthorContext = createContext('user')
 
 function MessageText({ text }: TextMessagePartProps) {
   const author = useContext(AuthorContext)
+  if (author === 'coding_agent') return <AgentReport content={text} />
   return richAuthor(author)
     ? <AgentMarkdown content={text} />
     : <p>{text}</p>

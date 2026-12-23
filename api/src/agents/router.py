@@ -70,10 +70,10 @@ def view(store, run, *, detail=True):
 
 
 def _public_data(call):
-    # Only identities useful for navigation; never transcripts or raw outputs.
+    # Only identities useful for navigation, and whether a question asked for an upload; never transcripts or raw outputs.
     data = (call['result'] or {}).get('data') or {}
     return {k: data[k] for k in ('notebook_id', 'notebook_path', 'project_id', 'child_run_id', 'execution_id', 'cell_id',
-                                 'state', 'status', 'output', 'roadmap_id') if k in data} or None
+                                 'state', 'status', 'output', 'roadmap_id', 'message_id', 'request_upload') if k in data} or None
 
 
 @router.get('/status')

@@ -580,7 +580,7 @@ async def test_demo_coding_agent_inserts_runs_and_reports(make):
     assert h.pending_approval(run['id'])['preview']['source'] == MATRIX_CODE
     assert await approve_all(h, run['id']) == 'completed'
     content = h.messages(conversation)[-1]['data']['content']
-    assert content.startswith('I added the cell and ran it') and 'row sum = 1.0' in content
+    assert content.startswith('- Added the cell and ran it.') and 'row sum = 1.0' in content
 
 
 async def test_demo_coding_agent_repairs_once_then_reports(make):

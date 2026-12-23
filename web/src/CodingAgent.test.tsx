@@ -166,7 +166,8 @@ it('folds narration into one Agent activity line and keeps the owner, the questi
   expect((await screen.findByText('Agent activity · 2')).closest('details')?.className).toBe('agent-quiet')
   expect(document.getElementById('message-mine')?.closest('details.agent-quiet')).toBeNull()
   expect(document.getElementById('message-asked')?.dataset.needsInput).toBe('true')
-  expect(document.getElementById('message-asked')?.querySelector('input[type="file"]')).toBeTruthy()
+  // No ask_owner call requested an upload for this question.
+  expect(document.getElementById('message-asked')?.querySelector('input[type="file"]')).toBeNull()
   expect(document.getElementById('message-done')?.closest('details.agent-quiet')).toBeNull()
   expect(document.getElementById('message-note')?.closest('details.agent-quiet')).toBeTruthy()
   expect(document.getElementById('message-empty')?.closest('details.agent-quiet')).toBeTruthy()
