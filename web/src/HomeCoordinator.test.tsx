@@ -52,8 +52,8 @@ it('renders nothing when status is unavailable or malformed', async () => {
 it('posts the owner message, then starts a run with exactly conversation, message and operation IDs', async () => {
   const { calls } = server()
   render(<HomeCoordinator navigate={async () => true} />)
-  expect(await screen.findByText('Deterministic demo provider (not an LLM)')).toBeTruthy()
-  const box = await screen.findByRole('textbox', { name: 'Message the Coordinator' })
+  expect(await screen.findByText('Practice assistant (not a live model)')).toBeTruthy()
+  const box = await screen.findByRole('textbox', { name: 'Message the Assistant' })
   await waitFor(() => expect((box as HTMLTextAreaElement).disabled).toBe(false))
   fireEvent.change(box, { target: { value: 'I want to understand a simple Markov chain.' } })
   expect(localStorage.getItem(homeDraftKey(C))).toBe('I want to understand a simple Markov chain.')
@@ -72,7 +72,7 @@ it('posts the owner message, then starts a run with exactly conversation, messag
 it('keeps Shift+Enter as a newline', async () => {
   const { calls } = server()
   render(<HomeCoordinator navigate={async () => true} />)
-  const box = await screen.findByRole('textbox', { name: 'Message the Coordinator' })
+  const box = await screen.findByRole('textbox', { name: 'Message the Assistant' })
   await waitFor(() => expect((box as HTMLTextAreaElement).disabled).toBe(false))
   fireEvent.change(box, { target: { value: 'line one' } })
   fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
@@ -84,11 +84,11 @@ it('reports an unknown run-start outcome and retries with the stored operation_i
   let status = 503
   const { calls } = server({ runStatus: () => status })
   render(<HomeCoordinator navigate={async () => true} />)
-  const box = await screen.findByRole('textbox', { name: 'Message the Coordinator' })
+  const box = await screen.findByRole('textbox', { name: 'Message the Assistant' })
   await waitFor(() => expect((box as HTMLTextAreaElement).disabled).toBe(false))
   fireEvent.change(box, { target: { value: 'Forecast revenue' } })
   fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-  expect(await screen.findByText(/Starting the Coordinator has an unknown outcome/)).toBeTruthy()
+  expect(await screen.findByText(/Starting the Assistant has an unknown outcome/)).toBeTruthy()
   status = 201
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   await waitFor(() => expect(calls.filter(call => call.url === '/api/agent/runs')).toHaveLength(2))

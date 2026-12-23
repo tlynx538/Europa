@@ -41,7 +41,7 @@ test('production UI recovers after an actual backend process restart', async ({ 
     await page.goto(`${url}/notebooks/${id}`)
     await expect(page).toHaveURL(new RegExp(`/notebooks/${id}$`))
     await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click()
-    await page.getByRole('menuitemcheckbox', { name: 'Roadmap panel' }).click()
+    await page.getByRole('menuitemcheckbox', { name: 'Plan' }).click()
     await expect(page.locator('.project-settings-dialog').getByLabel('Project', { exact: true })).toHaveValue(project.id)
     await expect(page.locator('.message-composer')).toBeVisible()
     await page.locator('.cell .cm-content').first().click(); await page.getByRole('toolbar', { name: 'Notebook commands' }).getByRole('button', { name: 'Run selected cell' }).click()

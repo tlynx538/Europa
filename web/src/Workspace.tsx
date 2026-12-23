@@ -34,8 +34,8 @@ function DatasetUpload({ notebookId }: { notebookId: string }) {
     onChange={event => { const file = event.target.files?.[0]; if (file) void upload(file); event.target.value = '' }} /></label>
     {status && <p role="status">{status}</p>}</div>
 }
-const UNKNOWN_START = 'Starting the Coordinator has an unknown outcome.'
-const ANSWER_PLACEHOLDER = "Answer the Coordinator's questions…"
+const UNKNOWN_START = 'Starting the Assistant has an unknown outcome.'
+const ANSWER_PLACEHOLDER = "Answer the Assistant's questions…"
 
 type Canvas = { beforeCells: ReactNode; afterCell: (id: string) => ReactNode; history: ReactNode; composer: ReactNode; discussCell: (id: string) => void }
 type Props = { notebookId?: string; cells: { id: string; source?: string; outputs?: Output[] }[]; draftCells?: string[]; conflict?: boolean; selectedCell?: string; showActivity: boolean; revision?: number; navigate: Navigate; onOpenNotebook: (id: string, cell?: string) => Promise<boolean>; onCommentCounts: (counts: Record<string, number>) => void; renderNotebook?: (view: Canvas) => ReactNode }
@@ -222,7 +222,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   }, [runs, notebookId])
   const startFailed = (e: unknown) => {
     if (unknownOutcome(e)) { setRunUnknown(true); setRunError('') }
-    else { setRunUnknown(false); setRunError(`The Coordinator could not start: ${e instanceof Error ? e.message : String(e)}`) }
+    else { setRunUnknown(false); setRunError(`The Assistant could not start: ${e instanceof Error ? e.message : String(e)}`) }
   }
   const beginRun = async (conversation: string, message: string) => {
     setRunBusy(true); setRunError('')
@@ -257,7 +257,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
     if (!['pending', 'blocked', 'needs_input'].includes(task.status)) return `This task is ${task.status === 'in_progress' ? 'already in progress' : task.status.replace('_', ' ')}.`
     const waiting = task.dependencies.map(id => roadmap.data.tasks.find(t => t.id === id)).filter(t => !t || t.status !== 'completed')
     if (waiting.length) return `Waiting for: ${waiting.map(t => t?.title ?? 'a missing task').join(', ')}.`
-    if (activeCoder) return 'A Coding Agent run is already active in this notebook.'
+    if (activeCoder) return 'An Assistant task run is already active in this notebook.'
     return null
   }
   // A decision or Stop changes roadmap tasks server-side before the response; reload both.
@@ -276,13 +276,13 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
   const verifiedBy = (task: TaskView) => {
     if (task.status !== 'completed' || task.accepted_by !== 'coding_agent') return undefined
     const evidence = [...task.evidence].reverse().find(e => e.execution_receipt_id || e.cell_ids?.length)
-    if (evidence?.execution_receipt_id) return `Completed by Coding Agent — verified by receipt ${evidence.execution_receipt_id.slice(0, 8)}`
-    return `Completed by Coding Agent — verified by notes ${(evidence?.cell_ids ?? []).map(c => c.slice(0, 8)).join(', ')}`
+    if (evidence?.execution_receipt_id) return `Completed by the Assistant — verified by receipt ${evidence.execution_receipt_id.slice(0, 8)}`
+    return `Completed by the Assistant — verified by notes ${(evidence?.cell_ids ?? []).map(c => c.slice(0, 8)).join(', ')}`
   }
   const taskAgentStatus = (roadmap: RecordData<Roadmap>, task: TaskView) => {
     const active = agentEnabled ? taskRun(roadmap, task) : undefined
     if (active?.state === 'waiting_for_approval') return <span className="agent-task-status waiting">Waiting for your approval <button type="button" onClick={() => showApproval(active.id)}>Show approval</button></span>
-    if (active) return <span className="agent-task-status working">Coding Agent working · {runLabels[active.state] ?? active.state}</span>
+    if (active) return <span className="agent-task-status working">Assistant working · {runLabels[active.state] ?? active.state}</span>
     if (task.status === 'blocked') return <span className="agent-task-status blocked">Blocked: {task.explanation}</span>
     return null
   }
@@ -295,7 +295,7 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
       const id = currentConversation.current
       if (id) { setMessages(await all<Message>(`/conversations/${id}/messages`)); setMessagesLoaded(true) }
       if (project) await loadProject(project.id)
-    } catch (e) { setRunError(`The Coding Agent could not start: ${e instanceof Error ? e.message : String(e)}`) }
+    } catch (e) { setRunError(`The Assistant could not start: ${e instanceof Error ? e.message : String(e)}`) }
     finally { setAssigning(false) }
   }
   useEffect(() => {
@@ -413,10 +413,10 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
       {conversation && agentEnabled && (runError || runsError) && <p role="alert" className="agent-error agent-stream-alert">{runError || runsError}</p>}
       {conversation && working && <WorkingLine />}
       {conversation && <ConversationComposer key={`${notebookId}.${conversation.id}`} stop={activeRun ? { busy: stoppingAgent, onStop: stopActive } : null}
-        tools={agentEnabled && <label className="agent-ask" title="Send your message to the Coordinator as well"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(profileKey('agent.ask'), event.target.checked ? '1' : '0') }} />Ask Coordinator</label>} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
+        tools={agentEnabled && <label className="agent-ask" title="Send your message to the Assistant as well"><input type="checkbox" checked={askCoordinator} onChange={event => { setAskCoordinator(event.target.checked); localStorage.setItem(profileKey('agent.ask'), event.target.checked ? '1' : '0') }} />Ask Assistant</label>} notebookId={notebookId} conversationId={conversation.id} cells={cells.map(c => ({ id: c.id, source: c.source ?? '' }))} drafts={draftCells} conflict={conflict} revision={revision} selectedCell={selectedCell} reference={reference?.notebook === notebookId && reference.conversation === conversation.id ? reference : null} reply={reply} onReplyConsumed={() => setReply(null)} onReferenceRemoved={() => setReference(null)} placeholder={question ? ANSWER_PLACEHOLDER : undefined} busy={busy || !messagesLoaded || !!canonicalError} pending={pending} onSend={async (body, content) => { let sent = false; const result: { posted?: RecordData<Message> } = {}; await run(async () => { result.posted = await change<RecordData<Message>>(`/conversations/${conversation.id}/messages`, 'POST', body); sent = true; clearSentDraft(notebookId, conversation.id, content); setMessages(await all<Message>(`/conversations/${conversation.id}/messages`)) }, false); if (result.posted && agentEnabled && askCoordinator) await beginRun(conversation.id, result.posted.id); return sent }} />}</div> : null,
 
   }
-  return <div className="workspace">{renderNotebook && <NotebookThread items={threadItems} runs={runs} activity={working} turns={turns} onCancel={stopActive}>{renderNotebook(canvas)}</NotebookThread>}{contextNotice && <HeaderSlot><small className="context-note">{contextNotice}</small></HeaderSlot>}<SidePanel side="left"><h2>Roadmap</h2>
+  return <div className="workspace">{renderNotebook && <NotebookThread items={threadItems} runs={runs} activity={working} turns={turns} onCancel={stopActive}>{renderNotebook(canvas)}</NotebookThread>}{contextNotice && <HeaderSlot><small className="context-note">{contextNotice}</small></HeaderSlot>}<SidePanel side="left"><h2>Plan</h2>
       {error && <p role="alert" className="alert">{error}</p>}
       {pending && <div className="alert"><p>An operation has an unknown outcome. Retry the identical operation safely; no new operation ID will be created.</p><button disabled={busy || retryWaiting} onClick={() => void run(retryPending, pendingMutation()?.path !== `/conversations/${conversation?.id}/messages`)}>Retry pending operation</button></div>}
       {!project && <div className="roadmap-empty"><p className="muted">Link this notebook to a project to plan work.</p><button onClick={panels.openSettings}>Open Project settings</button></div>}
@@ -437,8 +437,8 @@ export function Workspace({ notebookId, cells, draftCells = [], conflict = false
                {taskAgentStatus(r, task)}
                {task.explanation && task.status !== 'blocked' && <p>{task.explanation}</p>}
                {task.status === 'blocked' && !agentEnabled && task.explanation && <p>{task.explanation}</p>}
-               {agentEnabled && <span className="agent-assign-wrap" title={reason ?? 'Assign this task to the Coding Agent'}>
-                 <button type="button" className="agent-assign" disabled={!!reason || assigning || busy || pending} aria-describedby={reason ? `assign-reason-${task.id}` : undefined} onClick={() => void assign(r, task)}>Assign to Coding Agent</button></span>}
+               {agentEnabled && <span className="agent-assign-wrap" title={reason ?? 'Assign this task to the Assistant'}>
+                 <button type="button" className="agent-assign" disabled={!!reason || assigning || busy || pending} aria-describedby={reason ? `assign-reason-${task.id}` : undefined} onClick={() => void assign(r, task)}>Assign this task</button></span>}
                <details className="task-details" open={open} onToggle={event => { const opened = event.currentTarget.open; setExpandedTask(current => opened ? task.id : current === task.id ? null : current) }}>
                  <summary aria-label="Task details" title="Task details"><svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor"><circle cx="3.5" cy="8" r="1.25" /><circle cx="8" cy="8" r="1.25" /><circle cx="12.5" cy="8" r="1.25" /></svg>Task details</summary>
                  <div className="task-details-body">

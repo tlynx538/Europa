@@ -79,9 +79,9 @@ export function SidePanel({ side, children }: { side: 'left' | 'right'; children
     dialog.close()
     if (open) { if (context.mobile) dialog.showModal(); else dialog.show() }
   }, [open, context.mobile])
-  return <dialog ref={ref} className={`side-panel ${side === 'left' ? 'roadmap-panel' : 'discussion-panel'}`} id={side === 'right' ? 'discussion' : 'roadmap'} aria-label={side === 'left' ? 'Project and roadmap' : 'Discussion'} onCancel={() => change(false)} onClose={() => {
+  return <dialog ref={ref} className={`side-panel ${side === 'left' ? 'roadmap-panel' : 'discussion-panel'}`} id={side === 'right' ? 'discussion' : 'roadmap'} aria-label={side === 'left' ? 'Project and plan' : 'Discussion'} onCancel={() => change(false)} onClose={() => {
     if (context.mobile && side === 'left') requestAnimationFrame(() => Array.from(document.querySelectorAll<HTMLElement>('.notebook-menubar [aria-haspopup=menu]')).find(node => node.textContent === 'View')?.focus())
   }}>
-    <button className="close-panel" aria-label={`Close ${side === 'left' ? 'roadmap' : 'discussion'}`} title="Close" onClick={() => change(false)}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>{children}
+    <button className="close-panel" aria-label={`Close ${side === 'left' ? 'plan' : 'discussion'}`} title="Close" onClick={() => change(false)}><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"><path d="M4 4l8 8M12 4l-8 8" /></svg></button>{children}
   </dialog>
 }

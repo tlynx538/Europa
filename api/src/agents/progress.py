@@ -106,7 +106,7 @@ class TaskProgress:
             if not start:
                 if base is None: return self._skip(run, operation_id, 'The harness did not start this task.')
                 if base['fingerprint'] != fingerprint(task):
-                    return self._skip(run, operation_id, 'The task changed since the Coding Agent last updated it; the change was kept.')
+                    return self._skip(run, operation_id, 'The task changed since the Assistant last updated it; the change was kept.')
             raw = {k: task[k] for k in m.Task.model_fields}
             if not change(raw):
                 if start: self._record(run, task, operation_id, start_evidence)
@@ -134,7 +134,7 @@ class TaskProgress:
     def blocked(self, run, reason):
         def change(raw):
             if raw['status'] != 'in_progress': return False
-            raw.update(status='blocked', explanation=clip(f'Coding Agent: {reason}', 2000))
+            raw.update(status='blocked', explanation=clip(f'Assistant: {reason}', 2000))
             return True
         return self.write(run, 'agent-blocked-' + run['id'], change)
 
@@ -159,7 +159,7 @@ class TaskProgress:
         def change(raw):
             if raw['status'] != 'in_progress': return False
             if len(raw['evidence']) > base.get('start_evidence', 0):
-                raw.update(explanation=clip(f'Coding Agent: {why}; its evidence is kept for your review.', 2000))
+                raw.update(explanation=clip(f'Assistant: {why}; its evidence is kept for your review.', 2000))
             else:
                 raw.update(status='pending', explanation=None)
             return True
@@ -178,13 +178,13 @@ class TaskProgress:
             if empty >= EMPTY_ATTEMPT_LIMIT:
                 return self.blocked(run, text)[0]
             return self.reset(run, 'nothing was applied')[0]
-        summary = clip(f'Coding Agent report (not verified: {detail["reason"]}): {report}', 1900)
+        summary = clip(f'Assistant report (not verified: {detail["reason"]}): {report}', 1900)
 
         def unverified(raw):
             if raw['status'] != 'in_progress': return False
             if len(raw['evidence']) < 32:
                 raw['evidence'].append({'summary': summary, 'message_id': message['id'], 'execution_receipt_id': None})
-            raw['explanation'] = clip(f'Coding Agent finished without verified success: {detail["reason"]}', 2000)
+            raw['explanation'] = clip(f'Assistant finished without verified success: {detail["reason"]}', 2000)
             return True
         return self.write(run, 'agent-unverified-' + run['id'], unverified)[0]
 
@@ -218,7 +218,7 @@ class TaskProgress:
                                 notebook_id=run['notebook_id'], task_id=run['task']['task_id'], cell_id=detail['cell'],
                                 execution_receipt_id=detail.get('receipt'), message_id=message['id'],
                                 event_type='task_completed', result='succeeded',
-                                summary=clip(f"Coding Agent completed \"{run['task']['title']}\" — {detail['summary']}", 2000))
+                                summary=clip(f"Assistant completed \"{run['task']['title']}\" — {detail['summary']}", 2000))
         try:
             self.app.activity_append(run['project_id'], body, actor='coding_agent')
         except ApplicationError:
@@ -274,7 +274,7 @@ class TaskProgress:
                     return False, {'applied': True, 'reason': f'cell {cell} was edited after its last run'}
                 current = cells.get(cell)
                 if current is None or source_hash(current) != owned[1]:
-                    return False, {'applied': True, 'reason': f'cell {cell} changed after the Coding Agent ran it'}
+                    return False, {'applied': True, 'reason': f'cell {cell} changed after the Assistant ran it'}
                 if receipt is None or runs[-1]['created_at'] >= receipt[1]:
                     receipt, primary = (found['execution_id'], runs[-1]['created_at']), cell
             if receipt is None:

@@ -88,7 +88,7 @@ async def test_code_edit_without_execution_does_not_complete(make):
     assert await approve_all(h, run['id']) == 'completed'
     current = task(h, roadmap, 't1')
     assert current['status'] == 'in_progress' and not current['accepted']
-    assert current['explanation'].startswith('Coding Agent finished without verified success: cell ') and 'never ran successfully' in current['explanation']
+    assert current['explanation'].startswith('Assistant finished without verified success: cell ') and 'never ran successfully' in current['explanation']
     assert len(current['evidence']) == 1 and current['evidence'][0]['execution_receipt_id'] is None
     assert activities(h, project) == [] and progress(h, roadmap) == 0
 
@@ -123,7 +123,7 @@ async def test_failed_run_blocks_the_task_with_its_reason(make):
     run = await started(h, roadmap)
     assert (await h.settle(run['id']))['state'] == 'failed'
     current = task(h, roadmap, 't1')
-    assert (current['status'], current['explanation']) == ('blocked', 'Coding Agent: run failed: Model provider returned HTTP 503')
+    assert (current['status'], current['explanation']) == ('blocked', 'Assistant: run failed: Model provider returned HTTP 503')
 
 
 async def test_budget_exhaustion_blocks_the_task(make):
@@ -132,7 +132,7 @@ async def test_budget_exhaustion_blocks_the_task(make):
     run = await started(h, roadmap)
     assert (await h.settle(run['id']))['state'] == 'failed'
     current = task(h, roadmap, 't1')
-    assert current['status'] == 'blocked' and current['explanation'] == 'Coding Agent: run failed: Budget exhausted: model requests'
+    assert current['status'] == 'blocked' and current['explanation'] == 'Assistant: run failed: Budget exhausted: model requests'
 
 
 async def test_cancel_without_evidence_returns_the_task_to_pending(make):

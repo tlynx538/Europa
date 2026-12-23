@@ -62,7 +62,7 @@ it('renders nothing new when agents are disabled and only adds the status reques
   await sendMessage('What does this notebook do?')
   await waitFor(() => expect(posts(calls, '/api/conversations/canonical/messages')).toHaveLength(1))
   expect(await screen.findByText('What does this notebook do?')).toBeTruthy()
-  expect(screen.queryByRole('checkbox', { name: 'Ask Coordinator' })).toBeNull()
+  expect(screen.queryByRole('checkbox', { name: 'Ask Assistant' })).toBeNull()
   expect(document.querySelector('.agent-run, .agent-stream')).toBeNull()
   expect(calls.filter(c => c.url.startsWith('/api/agent'))).toEqual([{ url: '/api/agent/status', method: 'GET', body: null }])
 })
@@ -70,7 +70,7 @@ it('renders nothing new when agents are disabled and only adds the status reques
 it('posts the message first, then starts a run with exactly conversation, message and operation IDs, and shows its panel after the message', async () => {
   const { calls } = backend()
   view()
-  const toggle = await screen.findByRole('checkbox', { name: 'Ask Coordinator' }) as HTMLInputElement
+  const toggle = await screen.findByRole('checkbox', { name: 'Ask Assistant' }) as HTMLInputElement
   expect(toggle.checked).toBe(true)
   expect(toggle.closest('.message-composer .composer-footer')).toBeTruthy()
   await sendMessage('Plan how to understand this Markov chain.')
@@ -93,7 +93,7 @@ it('posts the message first, then starts a run with exactly conversation, messag
 it('sends only the message when Ask Coordinator is off and remembers the choice', async () => {
   const { calls } = backend()
   const first = view()
-  const toggle = await screen.findByRole('checkbox', { name: 'Ask Coordinator' })
+  const toggle = await screen.findByRole('checkbox', { name: 'Ask Assistant' })
   fireEvent.click(toggle)
   expect(localStorage.getItem('europa.agent.ask')).toBe('0')
   await sendMessage('Just a note')
@@ -102,22 +102,22 @@ it('sends only the message when Ask Coordinator is off and remembers the choice'
   expect(posts(calls, '/api/agent/runs')).toHaveLength(0)
   first.unmount()
   view()
-  expect((await screen.findByRole('checkbox', { name: 'Ask Coordinator' }) as HTMLInputElement).checked).toBe(false)
+  expect((await screen.findByRole('checkbox', { name: 'Ask Assistant' }) as HTMLInputElement).checked).toBe(false)
 })
 
 it('shows an unknown-outcome alert when starting fails with 503 and retries with the same operation without re-posting the message', async () => {
   const { calls } = backend({ start: [503, 201] })
   view()
-  await screen.findByRole('checkbox', { name: 'Ask Coordinator' })
+  await screen.findByRole('checkbox', { name: 'Ask Assistant' })
   await sendMessage('What is left?')
-  const alert = await screen.findByText(/Starting the Coordinator has an unknown outcome\./)
+  const alert = await screen.findByText(/Starting the Assistant has an unknown outcome\./)
   expect(alert.closest('[role="alert"]')).toBeTruthy()
   const firstStart = posts(calls, '/api/agent/runs')[0].body!
   expect(JSON.parse(localStorage.getItem('europa.agent.pending.run.canonical')!).body.operation_id).toBe(firstStart.operation_id)
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   await waitFor(() => expect(posts(calls, '/api/agent/runs')).toHaveLength(2))
   expect(posts(calls, '/api/agent/runs')[1].body).toEqual(firstStart)
-  await waitFor(() => expect(screen.queryByText(/Starting the Coordinator has an unknown outcome\./)).toBeNull())
+  await waitFor(() => expect(screen.queryByText(/Starting the Assistant has an unknown outcome\./)).toBeNull())
   expect(posts(calls, '/api/conversations/canonical/messages')).toHaveLength(1)
   expect(localStorage.getItem('europa.agent.pending.run.canonical')).toBeNull()
 })

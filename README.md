@@ -163,7 +163,7 @@ and [final validation](docs/phase3h-final-validation.md) for status evidence,
 refresh limits, regression results and infrastructure limitations.
 
 Use **File → Open project** or **Open notebook** in the editor to switch workspaces. Project
-overviews show their linked notebooks. **View → Roadmap panel** toggles the left
+overviews show their linked notebooks. **View → Plan** toggles the left
 planning outline. Each notebook has one automatically restored conversation in
 its canvas and a composer above the status footer, including standalone notebooks.
 Agent orchestration is not implemented. Saved outputs do not restore live Python
@@ -222,10 +222,13 @@ For the complete runtime configuration, consult:
 
 ## Home Coordinator (Phase 4B)
 
-From Europa Home, an optional Coordinator panel discusses an objective and may propose
-one project folder and one notebook. Nothing is created without an approval bound to
-the exact previewed actions; creation uses the existing journaled workspace APIs and
-never overwrites. The panel is not shown unless agents are configured:
+From Europa Home, an optional **Assistant** dock (the right column; **Assistant** in the
+header shows or hides it) lists files and running notebooks, offers **Open notebook** for
+existing work, stops a notebook's runtime when asked (its kernels shut down and in-memory
+variables are lost), and may propose one project folder and one notebook. Nothing is
+created without an approval bound to the exact previewed actions; creation uses the
+existing journaled workspace APIs and never overwrites. The UI calls every agent role the
+Assistant. The dock is not shown unless agents are configured:
 
 | Variable | Purpose |
 |---|---|
@@ -243,7 +246,7 @@ upgrading existing data. See [Home Coordinator](docs/phase4b-home-coordinator.md
 
 ## Notebook Coordinator (Phase 4C)
 
-With agents enabled, an "Ask Coordinator" toggle appears in the message composer's footer in an
+With agents enabled, an "Ask Assistant" toggle appears in the message composer's footer in an
 open notebook. Owner messages then also start a Notebook Coordinator run in the notebook's
 existing conversation. It reads this notebook, its project and its roadmap, discusses them,
 and can propose or revise the notebook's roadmap. Nothing is saved without an approval bound
@@ -257,10 +260,15 @@ See [Notebook Coordinator](docs/phase4c-notebook-coordinator.md) and
 With agents enabled, a notebook created from Home opens on a draft roadmap to approve.
 Approving that roadmap is the one approval for the work: a live model then carries out the
 remaining tasks without asking for another reply. Cell edits and runs are covered by that
-approval. A package install still needs its own approval. A new owner message interrupts
-the work in progress, and the Coordinator continues from that message. The deterministic
+approval. A package install still needs its own approval. Plan and cell cards offer
+**Approve**, **Request changes** (the note goes back to the Assistant; nothing is saved) and
+**Don't do this**. **Send** stays available beside **Stop** while work runs: the message
+interrupts the run and the cell it is executing, and the approved plan pauses. The Assistant
+then proposes a revised plan or delegates the correction (with an attached cell, a fix of
+that cell); the remaining tasks wait until a revised plan is approved or the next task is
+delegated. The deterministic
 demo provider keeps the older step-by-step approval journey, including kickoff questions
-and **Assign to Coding Agent**. The Coding Agent runs only cells it wrote, executes through
+and **Assign this task**. The Coding Agent runs only cells it wrote, executes through
 the normal receipt path with a deterministic execution ID (never re-run after a lost
 acknowledgement or restart), repairs within a bounded rule, and reports output quoted only
 from the receipt. A task is completed automatically, attributed to `coding_agent`, only when

@@ -54,7 +54,7 @@ const toolLabels: Record<string, string> = {
   list_workspace: 'Looked at workspace files', list_projects: 'Listed projects', list_notebooks: 'Listed notebooks',
   read_notebook_summary: 'Read a notebook summary', create_project_notebook: 'Create project and notebook',
   read_notebook: 'Read the notebook', read_roadmap: 'Read the roadmap', read_execution: 'Read an execution receipt',
-  propose_roadmap: 'Propose roadmap', ask_owner: 'Ask the owner', delegate_task: 'Assign to the Coding Agent',
+  propose_roadmap: 'Propose plan', ask_owner: 'Ask the owner', delegate_task: 'Assign this task', open_notebook: 'Open notebook', stop_runtime: 'Stop runtime',
   insert_code_cell: 'Insert code cell', insert_markdown_cell: 'Insert Markdown cell', replace_cell_source: 'Replace cell source',
   execute_cell: 'Run cell', install_packages: 'Install packages',
 }
@@ -80,7 +80,7 @@ const callStates: Record<string, string> = {
   executing: 'In progress', succeeded: 'Done', failed: 'Failed', uncertain: 'Outcome unknown', cancelled: 'Cancelled',
 }
 const runStates: Record<string, string> = {
-  queued: 'Queued', running: 'Coordinator working…', waiting_for_approval: 'Waiting for your approval', cancelling: 'Stopping…',
+  queued: 'Queued', running: 'Working…', waiting_for_approval: 'Waiting for your approval', cancelling: 'Stopping…',
   completed: 'Completed', failed: 'Failed', cancelled: 'Stopped', interrupted: 'Interrupted',
 }
 
@@ -222,7 +222,7 @@ function RunDetails({ run, onChanged, onRevealCell, guard, quiet = false, workLo
     {run.approvals.filter(approval => approval.state === 'pending').map(approval => <ApprovalCard key={approval.id} approval={approval} onDecided={onChanged} guard={guard} />)}
     {run.state === 'failed' && run.error && <p role="alert" className="agent-error">{run.error}</p>}
     {run.state === 'interrupted' && <p className="agent-warning">The server restarted while an action was in progress and its outcome could not be verified, so it was not retried. Check the workspace before asking again.</p>}
-    {!done && run.state !== 'cancelling' && <div className="agent-stop"><button type="button" disabled={stopping} onClick={() => void stop()}>Stop agent</button><small>Stopping ends future agent work only; it does not undo applied changes.</small></div>}
+    {!done && run.state !== 'cancelling' && <div className="agent-stop"><button type="button" disabled={stopping} onClick={() => void stop()}>Stop</button><small>Stopping ends future agent work only; it does not undo applied changes.</small></div>}
     {error && <p role="alert" className="agent-error">{error}</p>}
   </details>
 }

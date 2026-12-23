@@ -6,11 +6,10 @@ import { join, resolve } from 'node:path'
 // Every wait is on persisted state: thread messages, approval cards and API listings.
 const captures = resolve('../docs/screenshots/phase4b')
 const desktop = { width: 1360, height: 900 }, mobile = { width: 390, height: 844 }
-const panel = (page: Page) => page.locator('details.home-coordinator')
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Assistant' })
 const coordinator = (page: Page) => page.locator('.home-thread [data-author="coordinator"]')
 const owner = (page: Page) => page.locator('.home-thread [data-author="user"]')
-// Direct-child selectors: the panel's own <summary> must not match nested run-panel summaries.
-const panelSummary = (page: Page) => panel(page).locator(':scope > summary')
+const panelSummary = (page: Page) => panel(page).locator('.assistant-dock-header')
 const runSummaries = (page: Page) => panel(page).locator('.home-thread details.agent-run > summary')
 const fileRow = (page: Page, name: string) => page.locator('.dashboard-table .dashboard-filename', { hasText: name })
 
@@ -39,16 +38,16 @@ async function rootNames(request: APIRequestContext) {
 async function freshHome(page: Page) {
   await page.goto('/')
   await expect(panel(page)).toBeVisible()
-  await expect(panelSummary(page)).toContainText('Deterministic demo provider (not an LLM)')
+  await expect(panelSummary(page)).toContainText('Practice assistant (not a live model)')
   const created = page.waitForResponse(r => r.url().endsWith('/api/agent/home/conversations') && r.request().method() === 'POST')
   await panel(page).getByRole('button', { name: 'New', exact: true }).click()
   expect((await created).status()).toBe(201)
   await expect(panel(page).locator('.home-empty')).toBeVisible()
-  await expect(panel(page).getByRole('textbox', { name: 'Message the Coordinator' })).toBeEnabled()
+  await expect(panel(page).getByRole('textbox', { name: 'Message the Assistant' })).toBeEnabled()
 }
 
 async function ask(page: Page, text: string) {
-  const box = panel(page).getByRole('textbox', { name: 'Message the Coordinator' })
+  const box = panel(page).getByRole('textbox', { name: 'Message the Assistant' })
   await box.fill(text)
   const started = page.waitForResponse(r => r.url().endsWith('/api/agent/runs') && r.request().method() === 'POST')
   await box.press('Enter')
@@ -134,7 +133,7 @@ test('denial survives reload and creates nothing', async ({ page, request }) => 
   const card = page.getByRole('region', { name: 'Approval: Create resources' })
   await expect(card).toBeVisible()  // the pending approval is persisted, not page state
   await expect(card.getByRole('listitem')).toHaveText(['Create project folder Titanic Survival/', 'Create notebook Titanic Survival/titanic-survival.ipynb'])
-  await expect(panel(page).getByRole('button', { name: 'Stop agent' })).toBeVisible()
+  await expect(panel(page).getByRole('button', { name: 'Stop' })).toBeVisible()
   const decided = page.waitForResponse(r => /\/api\/agent\/approvals\/[a-f0-9]{32}$/.test(r.url()) && r.request().method() === 'POST')
   await card.getByRole('button', { name: "Don't do this", exact: true }).click()
   expect((await decided).status()).toBe(200)

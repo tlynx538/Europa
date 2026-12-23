@@ -30,8 +30,10 @@ class Role:
 
 ROLES = {
     'home_coordinator': Role(
-        'home_coordinator', 'coordinator', frozenset({'read:workspace', 'propose:workspace', 'ask:owner'}),
-        ('list_workspace', 'list_projects', 'list_notebooks', 'read_notebook_summary', 'create_project_notebook', 'ask_owner'),
+        'home_coordinator', 'coordinator',
+        frozenset({'read:workspace', 'propose:workspace', 'ask:owner', 'navigate:workspace', 'control:runtime'}),
+        ('list_workspace', 'list_projects', 'list_notebooks', 'read_notebook_summary', 'create_project_notebook',
+         'open_notebook', 'stop_runtime', 'ask_owner'),
         'workspace', Budget(model_calls=6, tool_calls=10)),
     # Phase 4C: the Notebook Coordinator discusses and plans. Phase 4D Stage 1 adds ask_owner
     # (no approval; one needs_input message per run). Stage 2 re-enables delegate_task, now an

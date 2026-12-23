@@ -3,7 +3,7 @@ import { expect, test, type Page } from '../browserFixtures'
 const api = `http://127.0.0.1:${process.env.EUROPA_TEST_PORT || '18000'}/api`
 async function roadmap(page: Page) {
   await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click()
-  await page.getByRole('menuitemcheckbox', { name: 'Roadmap panel' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Plan' }).click()
   await expect(page.locator('#roadmap')).toBeVisible()
 }
 
@@ -53,7 +53,7 @@ test('menus are single-open, keyboard accessible and bounded by the viewport', a
   await menus.getByRole('menuitem', { name: 'File' }).click()
   await page.keyboard.press('Escape')
   await roadmap(page)
-  await expect(page.getByRole('dialog', { name: 'Project and roadmap' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Project and plan' })).toBeVisible()
   await expect(page.getByRole('menu')).toHaveCount(0)
   await page.keyboard.press('Escape')
   await page.setViewportSize({ width: 320, height: 720 })

@@ -21,18 +21,22 @@ class SaveBody(CreateBody):
     content: str = Field(max_length=1024 * 1024)
 
 
-def open_notebook(request, body, create):
-    own = bundle(request)
-    store = own.notebooks
-    notebook = store.associate(body.path, body.operation_id, create=create)
-    location = store.location(notebook)
+def bind_notebook(notebooks, workspace, application, path, operation_id, create=False):
+    """Associate a workspace .ipynb with its notebook id and record it in the application catalog."""
+    notebook = notebooks.associate(path, operation_id, create=create)
+    location = notebooks.location(notebook)
     if location.get('project_id'):
-        project = own.workspace.project(location['project_path'])
+        project = workspace.project(location['project_path'])
         if project['id'] != location['project_id']:
             from workspace.browser import WorkspaceError
             raise WorkspaceError(409, 'Project binding changed')
-    own.application.bind_physical_notebook(notebook, location)
+    application.bind_physical_notebook(notebook, location)
     return {'notebook_id': notebook, **location}
+
+
+def open_notebook(request, body, create):
+    own = bundle(request)
+    return bind_notebook(own.notebooks, own.workspace, own.application, body.path, body.operation_id, create)
 
 
 @router.post('/workspace/notebooks/open')

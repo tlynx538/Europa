@@ -23,7 +23,7 @@ async function add(request: APIRequestContext, id: string, revision: number, cel
 }
 async function toggleRoadmap(page: Page) {
   await page.getByRole('menubar').getByRole('menuitem', { name: 'View' }).click()
-  await page.getByRole('menuitemcheckbox', { name: 'Roadmap panel' }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Plan' }).click()
 }
 async function ready(page: Page) {
   await expect(page.locator('footer.status')).toContainText('API: connected')
@@ -259,10 +259,10 @@ test('real execution visual baseline: notebook, MIME outputs, panels, menus and 
   expect(chrome.editor.bottom).toBeLessThanOrEqual(chrome.footer.top)
   await capture(page, info, 'notebook-390x844')
   await toggleRoadmap(page)
-  await expect(page.getByRole('dialog', { name: 'Project and roadmap' })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Project and plan' })).toBeVisible()
   await capture(page, info, 'roadmap-drawer-390x844')
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('dialog', { name: 'Project and roadmap' })).not.toBeVisible()
+  await expect(page.getByRole('dialog', { name: 'Project and plan' })).not.toBeVisible()
   await page.getByLabel('Message', { exact: true }).focus()
   await expect(page.getByLabel('Message', { exact: true })).toBeFocused()
   await capture(page, info, 'composer-390x844')

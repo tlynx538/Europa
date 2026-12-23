@@ -6,7 +6,7 @@ import hashlib
 import pytest
 import pytest_asyncio
 
-from agents.demo import DemoProvider, task_code
+from agents.demo import CODING_ROLE, DemoProvider, task_code
 from agents.providers import ModelResponse
 from agents.store import AgentStore
 from agents.tools import NOT_OWN
@@ -59,7 +59,7 @@ class Roles:
 
     def __call__(self, messages, tools):
         system = messages[0]['content']
-        queue = self.coder if 'Role: Coding Agent' in system else self.coordinator
+        queue = self.coder if CODING_ROLE in system else self.coordinator
         if not queue:
             return reply('(script exhausted)')
         item = queue.pop(0)
@@ -136,7 +136,7 @@ async def test_full_flow_owner_assign_insert_execute_report_and_evidence(make):
     assert run['task'] == {'roadmap_id': roadmap['id'], 'task_id': 't1', 'title': 'Define a transition matrix', 'assigned_by': 'user'}
     messages = h.messages(conversation)
     assert [(x['data']['author_role'], x['data']['content']) for x in messages] == [
-        ('system/tool', 'Owner assigned "Define a transition matrix" to the Coding Agent.')]
+        ('system/tool', 'Owner assigned "Define a transition matrix" to the Assistant.')]
     assert run['trigger_message_id'] == messages[0]['id'] and run['conversation_id'] == conversation
     replay = await assign(h, roadmap, operation=operation)
     assert replay.status_code == 201 and replay.json()['id'] == run['id'] and len(h.messages(conversation)) == 1
@@ -169,7 +169,7 @@ async def test_full_flow_owner_assign_insert_execute_report_and_evidence(make):
     evidence = task(h, roadmap, 't1')['evidence']
     assert len(evidence) == 1 and evidence[0]['execution_receipt_id'] == receipt['execution_id']
     assert evidence[0]['message_id'] == h.messages(conversation)[-1]['id']
-    # Phase 4D Stage 3: a verified receipt auto-completes the task, attributed to the Coding Agent.
+    # Phase 4D Stage 3: a verified receipt auto-completes the task, attributed to the Assistant.
     done = task(h, roadmap, 't1')
     assert (done['status'], done['accepted'], done['accepted_by'], done['links']['cell_id']) == ('completed', True, 'coding_agent', inserted['id'])
     listed = (await h.http('get', f'agent/runs?conversation_id={conversation}')).json()['items']
@@ -250,7 +250,7 @@ async def test_coordinator_delegation_requires_approval_denial_and_stale_revisio
     run = await h.ask(conversation, 'Assign the first task')
     assert (await h.settle(run['id']))['state'] == 'waiting_for_approval'
     approval = h.pending_approval(run['id'])
-    assert approval['tool'] == 'delegate_task' and approval['preview']['title'] == "Assign 'Define a transition matrix' to the Coding Agent"
+    assert approval['tool'] == 'delegate_task' and approval['preview']['title'] == 'Assign this task: Define a transition matrix'
     assert approval['preview']['acceptance_criteria'] == ['Rows sum to 1'] and approval['preview']['instructions'] == 'Build the matrix'
     assert approval['revision'] == roadmap['revision'] and coding_runs(h) == []
     await h.approve(run['id'], 'deny')
@@ -446,7 +446,7 @@ async def _crash_while_executing(h, nid, conversation, roadmap, receipt_state):
                               provider='fake', model='fake-model', budget={'model_calls': 4, 'tool_calls': 8, 'steps': 24,
                               'active_seconds': 600.0, 'max_output_tokens': 2048, 'context_chars': 24000, 'repairs': 2})
     lease = ('dead', store.claim(run['id'], 'dead')['fence'])
-    store.add_step(run['id'], lease, 'user', {'system': 'Role: Coding Agent', 'content': 'x', 'provenance': []})
+    store.add_step(run['id'], lease, 'user', {'system': CODING_ROLE, 'content': 'x', 'provenance': []})
     document = h.notebooks.open(nid)
     cell = document['cells'][0]
     store.add_step(run['id'], lease, 'assistant', {'content': '', 'tool_calls': [{'id': 'p1', 'name': 'execute_cell', 'arguments': '{}'}]})

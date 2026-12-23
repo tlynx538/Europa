@@ -34,7 +34,7 @@ export interface Decision { id: string; run_id: string; state: string; decided_a
 
 export const activeRunStates: RunState[] = ['queued', 'running', 'cancelling']
 export const terminalRunStates: RunState[] = ['completed', 'failed', 'cancelled', 'interrupted']
-export const demoLabel = 'Deterministic demo provider (not an LLM)'
+export const demoLabel = 'Practice assistant (not a live model)'
 export const providerLabel = (status: AgentStatus) => status.provider === 'demo' ? demoLabel : [status.provider, status.model].filter(Boolean).join(' · ')
 
 export const agentStatus = () => request<AgentStatus>('/agent/status')
@@ -81,7 +81,7 @@ const same = (pending: Pending, path: string, body: Record<string, unknown>) => 
  * original operation_id; a different one must be resolved first. */
 export async function persistAndSend<T>(scope: string, path: string, body: Record<string, unknown>): Promise<T> {
   const pending = pendingAgent(scope)
-  if (pending && !same(pending, path, body)) throw new Error('An earlier Coordinator request has an unknown outcome. Retry it before sending another.')
+  if (pending && !same(pending, path, body)) throw new Error('An earlier Assistant request has an unknown outcome. Retry it before sending another.')
   if (!pending) localStorage.setItem(pendingKey(scope), JSON.stringify({ path, body: { ...body, operation_id: crypto.randomUUID() } }))
   return retryAgent<T>(scope)
 }

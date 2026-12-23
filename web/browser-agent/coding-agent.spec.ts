@@ -14,7 +14,7 @@ const coordinator = (page: Page) => page.locator('article.message[data-author="c
 const approval = (page: Page, title: string) => page.getByRole('region', { name: `Approval: ${title}` })
 // Match a task by its own title button: another task's disabled-reason text may name it.
 const task = (page: Page, title: string) => page.locator('#roadmap li.task').filter({ has: page.locator(':scope > button', { hasText: new RegExp(`^(✓ )?${title}$`) }) })
-const assignButton = (page: Page, title: string) => task(page, title).getByRole('button', { name: 'Assign to Coding Agent' })
+const assignButton = (page: Page, title: string) => task(page, title).getByRole('button', { name: 'Assign this task' })
 
 async function capture(page: Page, name: string, focus: Locator, size = desktop, file = `${name}-${size === mobile ? 'mobile' : 'desktop'}.png`, hover = false) {
   mkdirSync(captures, { recursive: true })
@@ -84,7 +84,7 @@ test('coding agent: assign task 1, approve the insert, approve the run, applied 
   expect((await roadmapTasks(request, project))[0].status).toBe('in_progress')
 
   // The system/tool assignment message renders, followed by the run panel and its insert approval.
-  const message = page.locator('article.message[data-author="system/tool"]', { hasText: `Owner assigned "${MATRIX}" to the Coding Agent.` })
+  const message = page.locator('article.message[data-author="system/tool"]', { hasText: `Owner assigned "${MATRIX}" to the Assistant.` })
   await expect(message).toHaveCount(1)
   const insert = approval(page, 'Insert code cell')
   await expect(insert).toBeVisible()
@@ -184,7 +184,7 @@ test('coding agent: assign task 1, approve the insert, approve the run, applied 
 
   // Phase 4D Stage 3: the Roadmap panel updates without a reload.
   await expect(task(page, MATRIX).locator(':scope > button:not(.task-reopen)')).toHaveText(`✓ ${MATRIX}`)
-  await expect(task(page, MATRIX).locator(':scope > button:not(.task-reopen)')).toHaveAttribute('title', /^Completed by Coding Agent — verified by receipt [a-f0-9]{8}$/)
+  await expect(task(page, MATRIX).locator(':scope > button:not(.task-reopen)')).toHaveAttribute('title', /^Completed by the Assistant — verified by receipt [a-f0-9]{8}$/)
   await expect(page.locator('#roadmap .roadmap-title strong')).toHaveText('25%')
   await expect(page.locator('#roadmap progress[aria-label="Overall project progress"]')).toHaveAttribute('value', '25')
   await expect(assignButton(page, 'Simulate transitions')).toBeEnabled()
@@ -195,7 +195,7 @@ test('coding agent: assign task 1, approve the insert, approve the run, applied 
   await page.setViewportSize(mobile)
   await page.waitForFunction(width => document.documentElement.clientWidth === width, mobile.width)
   await page.getByRole('menubar').getByRole('menuitem', { name: 'View', exact: true }).click()
-  await page.getByRole('menuitemcheckbox', { name: /Roadmap panel/ }).click()
+  await page.getByRole('menuitemcheckbox', { name: 'Plan' }).click()
   await expect(page.locator('#roadmap .roadmap-title strong')).toHaveText('25%')
   await expect(task(page, MATRIX).locator(':scope > button:not(.task-reopen)')).toHaveText(`✓ ${MATRIX}`)
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))

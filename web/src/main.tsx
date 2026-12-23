@@ -20,6 +20,7 @@ import { Navigation, type Navigate } from './Navigation'
 import { NotebookViewport } from './NotebookThread'
 import { all, type Project, type RecordData } from './applicationApi'
 import { AuthGate } from './Login'
+import { workspaceUrl } from './PhysicalWorkspace'
 import './style.css'
 
 function MenuItem({ children, onSelect, disabled, title, shortcut }: { children: React.ReactNode; onSelect: () => void; disabled?: boolean; title?: string; shortcut?: string }) {
@@ -30,7 +31,7 @@ function Menu({ name, children }: { name: string; children: React.ReactNode }) {
 }
 function PanelMenuItem({ side }: { side: 'left' | 'right' }) {
   const panels = usePanels()
-  return side === 'left' ? <Menubar.CheckboxItem className="menu-row" checked={panels.left} onCheckedChange={panels.setLeft}><Menubar.ItemIndicator className="menu-indicator">✓</Menubar.ItemIndicator>Roadmap panel</Menubar.CheckboxItem> : <MenuItem onSelect={() => document.querySelector<HTMLTextAreaElement>('.message-composer textarea')?.focus()}>Focus discussion</MenuItem>
+  return side === 'left' ? <Menubar.CheckboxItem className="menu-row" checked={panels.left} onCheckedChange={panels.setLeft}><Menubar.ItemIndicator className="menu-indicator">✓</Menubar.ItemIndicator>Plan</Menubar.CheckboxItem> : <MenuItem onSelect={() => document.querySelector<HTMLTextAreaElement>('.message-composer textarea')?.focus()}>Focus discussion</MenuItem>
 }
 function ProjectSettingsMenuItem() {
   const panels = usePanels()
@@ -50,6 +51,16 @@ function App() {
     void all<Project>('/projects').then(projects => {
       if (live) { setParent(projects.find(project => project.data.notebooks.some(member => member.notebook_id === id && member.present)) ?? null); setParentForId(id); setParentReady(true) }
     }).catch(() => { if (live) { setParent(null); setParentReady(false); setParentForId(null) } })
+    return () => { live = false }
+  }, [id])
+  // Breadcrumb folders come from the notebook's workspace location, not its catalog project.
+  const [folders, setFolders] = useState<{ id: string; parts: string[] } | null>(null)
+  useEffect(() => {
+    if (!id) return
+    let live = true
+    void request<{ path?: string | null } | null>(`/workspace/notebooks/${id}/location`)
+      .then(location => { if (live) setFolders({ id, parts: location?.path ? location.path.split('/').slice(0, -1) : [] }) })
+      .catch(() => { if (live) setFolders({ id, parts: [] }) })
     return () => { live = false }
   }, [id])
   const [counts, setCounts] = useState<Record<string, number>>({})
@@ -166,7 +177,7 @@ function App() {
   const receiptRows = (items: Receipt[]) => items.map(r => <div className="receipt-row" key={r.execution_id}><code>{r.execution_id}</code> · {r.state}{r.result ? ` · ${r.result.status}` : ''}
     {r.state === 'conflict' && <button onClick={() => void nb.action(async () => setConflictResult(await request<Receipt>(`/notebooks/${id}/executions/${r.execution_id}`)))}>Inspect conflict outputs</button>}</div>)
   const openNotebook = useCallback(async (target: string) => target === nb.doc?.metadata.europa.notebook_id ? true : !!await nb.open(target), [nb])
-  const editor = (routeId: string, navigate: Navigate, verifiedOrigin?: string) => <Layout><HeaderSlot><div className="notebook-chrome-title"><a className="notebook-wordmark" href="/" onClick={e => { e.preventDefault(); void navigate('/') }}>Europa</a><nav className="notebook-breadcrumb" aria-label="Breadcrumb"><a href="/" onClick={e => { e.preventDefault(); void navigate('/') }}>Home</a>{parent && <> / <a href={`/projects/${encodeURIComponent(parent.id)}`} onClick={e => { e.preventDefault(); void navigate(`/projects/${encodeURIComponent(parent.id)}`) }}>{parent.data.title}</a></>} / <h1>{doc?.metadata.europa.title ?? 'Notebook'}</h1></nav><span className="save-indicator">{dirty ? 'Unsaved draft' : doc ? 'Saved' : ''} · Revision {doc?.metadata.europa.revision ?? '—'}</span></div><Menubar.Root className="notebook-menubar" value={openMenu ?? ''} onValueChange={value => setOpenMenu(value || null)}>
+  const editor = (routeId: string, navigate: Navigate, verifiedOrigin?: string) => <Layout><HeaderSlot><div className="notebook-chrome-title"><a className="notebook-wordmark" href="/" onClick={e => { e.preventDefault(); void navigate('/') }}>Europa</a><nav className="notebook-breadcrumb" aria-label="Breadcrumb"><a href="/" onClick={e => { e.preventDefault(); void navigate('/') }}>Home</a>{folders && folders.id === id && folders.parts.map((part, index, parts) => { const url = workspaceUrl(parts.slice(0, index + 1).join('/')); return <React.Fragment key={index}> / <a href={url} onClick={e => { e.preventDefault(); void navigate(url) }}>{part}</a></React.Fragment> })} / <h1>{doc?.metadata.europa.title ?? 'Notebook'}</h1></nav><span className="save-indicator">{dirty ? 'Unsaved draft' : doc ? 'Saved' : ''} · Revision {doc?.metadata.europa.revision ?? '—'}</span></div><Menubar.Root className="notebook-menubar" value={openMenu ?? ''} onValueChange={value => setOpenMenu(value || null)}>
     <Menu name="File"><MenuItem onSelect={() => void navigate('/')}>Return Home</MenuItem><MenuItem onSelect={() => void navigate('/projects')}>Open project…</MenuItem><MenuItem onSelect={() => void navigate('/notebooks')}>Open notebook…</MenuItem><MenuItem onSelect={() => void navigate('/')}>New notebook…</MenuItem><MenuItem disabled={busy || !dirty || !!remote} onSelect={() => void nb.save()} shortcut="⌘/Ctrl S">Save</MenuItem>
     {doc && <><Menubar.Separator className="menu-separator" /><MenuItem disabled={busy || dirty} onSelect={() => { const title = prompt('Notebook title', doc.metadata.europa.title)?.trim(); if (title) void nb.mutate('', { title }, 'PATCH') }}>Rename</MenuItem><MenuItem disabled={busy} onSelect={() => { if (!dirty || confirm('Discard browser drafts and reload saved notebook?')) void nb.open(id!, true) }}>Reload saved notebook</MenuItem></>}<Menubar.Separator className="menu-separator" /><ProjectSettingsMenuItem /><Menubar.Separator className="menu-separator" /><MenuItem disabled={!verifiedOrigin && !(parentReady && parentForId === routeId)} title={!verifiedOrigin && !(parentReady && parentForId === routeId) ? 'Waiting for verified notebook parent' : undefined} onSelect={() => void navigate(verifiedOrigin ?? (parentForId === routeId && parent ? `/projects/${encodeURIComponent(parent.id)}` : '/'))}>Close Notebook</MenuItem></Menu>
     <Menu name="Edit"><MenuItem disabled={!selectedCell || busy || nb.active} onSelect={copy} shortcut="C">Copy cell</MenuItem><MenuItem disabled={!selectedCell || busy || nb.active || dirty || !!remote} title={dirty ? 'Save all drafts before cutting a cell. Copy and paste remain available.' : 'Cut selected cell'} onSelect={cut} shortcut="X">Cut cell</MenuItem><MenuItem disabled={!clipboard || busy || nb.active} onSelect={paste} shortcut="V">Paste cell</MenuItem><Menubar.Separator className="menu-separator" /><MenuItem disabled={!selectedCell || busy || nb.active} onSelect={() => { const cell = doc?.cells.find(c => c.id === selectedCell); if (cell && confirm('Change cell type? Previous execution outputs will be cleared.')) void nb.mutate(`/cells/${cell.id}/type`, { cell_type: cell.cell_type === 'code' ? 'markdown' : 'code' }) }}>Toggle cell type</MenuItem><MenuItem disabled={!selectedCell || busy || nb.active || dirty} onSelect={() => { if (selectedCell && confirm('Delete selected cell?')) void nb.remove(selectedCell) }}>Delete cell</MenuItem></Menu>

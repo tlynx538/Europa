@@ -1,26 +1,32 @@
 .dashboard { container: dashboard / inline-size; min-height: 100dvh; background: var(--canvas); color: var(--ink); font-size: 14px; }
-.dashboard-header { background: var(--surface); border-bottom: 1px solid var(--line); }
-.dashboard-header > div, .dashboard-menu > div { width: min(1170px, calc(100% - 40px)); margin: auto; display: flex; align-items: center; }
-.dashboard-header > div { height: 62px; }
-.dashboard-wordmark { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); text-decoration: none; font-size: 25px; font-weight: 500; letter-spacing: -.6px; }
-.europa-mark { width: 23px; height: 23px; border: 2px solid var(--muted); border-radius: 50%; position: relative; overflow: hidden; }
-.europa-mark::after { content: ''; position: absolute; inset: 8px -3px auto; height: 7px; border-top: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-25deg); }
-.dashboard-header-actions { margin-left: auto; display: flex; gap: 20px; align-items: center; color: var(--muted); font-size: 12px; }
+/* One top bar, same tokens as the notebook app bar: wordmark, breadcrumb, menubar, actions. */
+.dashboard-header { position: sticky; top: 0; z-index: 6; background: var(--canvas); border-bottom: 1px solid var(--line); }
+.dashboard-header > div { width: min(1170px, calc(100% - 40px)); margin: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-height: 44px; }
+.dashboard-wordmark { text-decoration: none; }
+.dashboard-breadcrumb { flex: 0 1 auto; }
+.dashboard .dashboard-breadcrumb button { background: none; border: 0; padding: 2px 0; color: var(--muted); font-size: 13px; }
+.dashboard .dashboard-breadcrumb button:hover { color: var(--ink); background: none; }
+.dashboard-breadcrumb button[aria-current=location] { color: var(--ink); font-weight: 600; }
+.dashboard-breadcrumb span > span { padding-right: 6px; color: var(--faint); }
+.dashboard-menubar { display: flex; align-items: center; gap: 2px; }
+.dashboard-menubar .menu-trigger { height: 28px; padding: 0 8px; border: 0; border-radius: var(--radius-control); background: transparent; color: var(--muted); font-size: 13px; }
+.dashboard-header-actions { margin-left: auto; display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 12px; }
+.dashboard .assistant-toggle[aria-pressed=true] { background: var(--tint); border-color: var(--accent); color: var(--accent); }
 .dashboard button, .dashboard input { border-radius: var(--radius-control); }
 .dashboard button { font-size: 13px; padding: 5px 11px; }
-.dashboard-menu { background: var(--surface); border-bottom: 1px solid var(--line); }
-.dashboard-menu > div { min-height: 33px; gap: 0; }
-.dashboard-menu .menu-trigger { background: transparent; border: 0; border-radius: 0; padding: 7px 13px; }
-.dashboard-workspace { width: min(1170px, calc(100% - 40px)); margin: 24px auto 0; padding: 0 0 48px; }
+/* Files column and the Assistant dock. The dock stacks under the files below 760px (container query below). */
+.dashboard-body { width: min(1170px, calc(100% - 40px)); margin: 24px auto 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.dashboard-body.with-assistant { grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); }
+/* Below this width the dock would squeeze the files table into wrapping rows: stack it under the files instead. */
+@container dashboard (max-width: 1180px) { .dashboard-body.with-assistant { grid-template-columns: minmax(0, 1fr); } }
+.dashboard-workspace { grid-column: auto; min-width: 0; padding: 0 0 48px; }
+.dashboard-recent-strip { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; font-size: 12px; color: var(--muted); }
+.dashboard-recent-strip ul { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-x: auto; min-width: 0; }
+.dashboard .dashboard-recent-strip button { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .dashboard-tabs { display: flex; border-bottom: 1px solid var(--line); gap: 2px; }
 .dashboard-tabs [role=tab] { font-size: 14px; padding: 10px 22px; margin-bottom: -1px; border: 1px solid transparent; border-bottom: 1px solid var(--line); background: transparent; border-radius: 4px 4px 0 0; color: var(--muted); }
 .dashboard-tabs [aria-selected=true] { background: var(--surface); border-color: var(--line); border-bottom-color: var(--surface); color: var(--ink); }
 .dashboard [role=tabpanel] { min-height: 380px; padding: 18px 20px 28px; background: var(--surface); border: 1px solid var(--line); border-top: 0; }
-.dashboard-pathbar { min-height: 38px; display: flex; align-items: center; padding: 0 0 9px; border-bottom: 1px solid var(--line); }
-.dashboard-pathbar nav { display: flex; flex-wrap: wrap; gap: 0 6px; align-items: center; }
-.dashboard-pathbar button { background: none; border: 0; color: var(--accent); padding: 3px 0; font-size: 14px; }
-.dashboard-pathbar button[aria-current=location] { color: var(--ink); }
-.dashboard-pathbar span > span { padding-right: 6px; color: var(--muted); }
 .dashboard-toolbar { min-height: 54px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .dashboard-toolbar h1 { font-size: 16px; font-weight: 500; margin: 0; }
 .dashboard-actions, .dashboard-selection { display: flex; align-items: center; gap: 7px; }
@@ -65,9 +71,8 @@
 .dashboard-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .dashboard-preview-note { display: flex; justify-content: center; gap: 12px; padding: 8px 16px; font-size: 12px; background: var(--warning-soft); color: var(--warning); }
 @container dashboard (max-width: 760px) {
-  .dashboard-header > div, .dashboard-menu > div, .dashboard-workspace { width: calc(100% - 24px); }
-  .dashboard-header-actions > span { display: none; }
-  .dashboard-workspace { margin-top: 16px; }
+  .dashboard-header > div, .dashboard-body { width: calc(100% - 24px); }
+  .dashboard-body, .dashboard-body.with-assistant { grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
   .dashboard [role=tabpanel] { padding: 12px 10px 24px; }
   .dashboard-toolbar { flex-wrap: wrap; padding: 10px 0; gap: 10px; }
   .dashboard-actions { margin-left: auto; }
@@ -100,13 +105,12 @@
 .dashboard-table-scroll { max-width: 100%; overflow-x: auto; }
 @container dashboard (max-width: 480px) {
   .dashboard-tabs [role=tab] { padding-inline: 12px; white-space: nowrap; }
-  .dashboard-header > div { height: auto; min-height: 62px; flex-wrap: wrap; gap: 8px; padding-block: 10px; }
-  .dashboard-header-actions { margin-left: auto; }
-  .dashboard-menu > div, .dashboard-actions, .dashboard-selection { flex-wrap: wrap; }
+  .dashboard-header > div { padding-block: 6px; }
+  .dashboard-menubar, .dashboard-actions, .dashboard-selection { flex-wrap: wrap; }
   .dashboard-actions { justify-content: flex-end; }
   .dashboard-actions button { flex-shrink: 0; }
   .dashboard-filter { flex-wrap: wrap; }
   .dashboard .dashboard-filter input { max-width: 100%; }
   .dashboard-table:not(.dashboard-sessions) { min-width: 300px; }
-  .dashboard-pathbar nav, .dashboard-pathbar nav > span { min-width: 0; overflow-wrap: anywhere; }
+  .dashboard-breadcrumb, .dashboard-breadcrumb > span { min-width: 0; overflow-wrap: anywhere; }
 }

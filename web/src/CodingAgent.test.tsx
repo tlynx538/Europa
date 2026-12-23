@@ -54,17 +54,17 @@ function backend({ enabled = true, messages = [] as unknown[], runs = [] as unkn
 const props = { cells: [{ id: 'c1', source: 'x = 1' }], revision: 5, showActivity: false, navigate: async () => true, onOpenNotebook: async () => true, onCommentCounts: () => {} }
 const show = (extra: Record<string, unknown> = {}) => render(<Workspace {...props} {...extra} notebookId="first"
   renderNotebook={canvas => <>{canvas.beforeCells}{canvas.history}{canvas.composer}</>} />)
-const assignButton = (title: string) => screen.getAllByRole('button', { name: 'Assign to Coding Agent' })
+const assignButton = (title: string) => screen.getAllByRole('button', { name: 'Assign this task' })
   .find(button => button.closest('li')?.textContent?.includes(title)) as HTMLButtonElement
 const reason = (button: HTMLElement) => document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent
 
 it('shows Assign only for ready tasks of this notebook, explains why others are disabled, and posts exactly the task', async () => {
   const calls = backend()
   show()
-  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Assign to Coding Agent' })).toHaveLength(5))
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Assign this task' })).toHaveLength(5))
   const ready = assignButton('Define a transition matrix')
   await waitFor(() => expect(ready.disabled).toBe(false))
-  expect(ready.parentElement?.getAttribute('title')).toBe('Assign this task to the Coding Agent')
+  expect(ready.parentElement?.getAttribute('title')).toBe('Assign this task to the Assistant')
   for (const [title, text] of [['Simulate transitions', 'Waiting for: Define a transition matrix.'], ['Already going', 'This task is already in progress.'],
     ['Finished', 'This task is completed.'], ['Other notebook task', 'This roadmap belongs to another notebook; open that notebook to assign its tasks.']]) {
     const button = assignButton(title)
@@ -82,14 +82,14 @@ it('shows Assign only for ready tasks of this notebook, explains why others are 
 it('disables Assign while a Coding Agent run is active, and shows no Assign button when agents are disabled', async () => {
   backend({ runs: [coderRun('running')] })
   const first = show()
-  await waitFor(() => expect(reason(assignButton('Define a transition matrix'))).toBe('A Coding Agent run is already active in this notebook.'))
+  await waitFor(() => expect(reason(assignButton('Define a transition matrix'))).toBe('An Assistant task run is already active in this notebook.'))
   expect(assignButton('Define a transition matrix').disabled).toBe(true)
   first.unmount()
   backend({ enabled: false })
   show()
   await screen.findAllByText('Define a transition matrix')
   await waitFor(() => expect(document.querySelectorAll('.task')).toHaveLength(5))
-  expect(screen.queryByRole('button', { name: 'Assign to Coding Agent' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Assign this task' })).toBeNull()
 })
 
 it('renders the system/tool assignment message, then its run panel with the pending approval card', async () => {
